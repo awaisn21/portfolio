@@ -53,7 +53,13 @@ test('every image has alt text', async ({ page }) => {
 
 test('interactive elements have visible keyboard focus', async ({ page }) => {
   await page.goto('/');
-  await page.keyboard.press('Tab');
+  // Focus directly rather than pressing Tab: WebKit does not move focus to
+  // links on Tab (no Full Keyboard Access), so Tab measured the browser
+  // rather than the site. Focusing the element asserts our own focus styling
+  // on every project, and does not pass vacuously on the UA default.
+  const target = page.locator('a, button, [role="button"], input, select, textarea').first();
+  await expect(target).toBeAttached();
+  await target.focus();
   const hasRing = await page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;
     if (!el || el === document.body) return false;
