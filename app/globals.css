@@ -4,134 +4,200 @@
 
 @custom-variant dark (&:is(.dark *));
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+/* -------------------------------------------------------------------------- */
+/* Design tokens                                                              */
+/*                                                                            */
+/* Every value below is transcribed from `docs/design.md`, which is the source */
+/* of truth. Components consume these by name — per CLAUDE.md no component may */
+/* contain a raw hex value, a raw font stack, or an invented spacing number.   */
+/* When a value changes in `docs/design.md`, change it here in the same commit.*/
+/* -------------------------------------------------------------------------- */
+
+@theme {
+  /* --- Palette. The room is monochrome; the only chroma is light. --------- */
+
+  /* Page base. Near-black with a faint violet cast so it reads as a room. */
+  --color-ink: #0b0b0f;
+  /* Raised surfaces: work plates, the contact block. */
+  --color-slate: #15161c;
+  /* Borders and rules. 1px only, never a fill. */
+  --color-hairline: #272a33;
+  /* Primary text. Warm off-white — pure white glares at full-bleed sizes. */
+  --color-chalk: #f2f1ed;
+  /* Secondary text, metadata, inactive states. 5.9:1 on --color-ink. */
+  --color-ash: #8b8d99;
+  /* Key light. The signature glow, link underlines, focus ring. */
+  --color-sodium: #ffb765;
+  /* Rim light. Depth cue on the signature geometry only — never text. */
+  --color-cobalt: #4c6fff;
+
+  /* --- Radius ------------------------------------------------------------ */
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+
+  /* --- Type scale. Fluid between the 375px and 1440px breakpoints. ------- */
+
+  --text-display: clamp(3.25rem, 11vw, 8.5rem);
+  --text-display--line-height: 0.92;
+  --text-display--letter-spacing: -0.03em;
+
+  --text-h2: clamp(2rem, 5.5vw, 4rem);
+  --text-h2--line-height: 1;
+  --text-h2--letter-spacing: -0.03em;
+
+  --text-h3: clamp(1.375rem, 2.4vw, 2rem);
+  --text-h3--line-height: 1.15;
+  --text-h3--letter-spacing: -0.02em;
+
+  --text-lead: clamp(1.0625rem, 1.6vw, 1.25rem);
+  --text-lead--line-height: 1.5;
+
+  --text-body: 1rem;
+  --text-body--line-height: 1.6;
+
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.5;
+
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1.4;
+  --text-meta--letter-spacing: 0.12em;
+
+  /* --- Spacing. 4px base, named so components never write a raw number. -- */
+
+  --spacing-3xs: 4px;
+  --spacing-2xs: 8px;
+  --spacing-xs: 12px;
+  --spacing-sm: 16px;
+  --spacing-md: 24px;
+  --spacing-lg: 40px;
+  --spacing-xl: 64px;
+  --spacing-2xl: 96px;
+  --spacing-3xl: 144px;
+  --spacing-4xl: 208px;
+
+  /* --- Widths ------------------------------------------------------------ */
+
+  /* Content column cap. */
+  --container-content: 1120px;
+  /* Measure for body copy. */
+  --container-measure: 62ch;
+  /* Measure for the hero positioning line. */
+  --container-hero-line: 34ch;
+
+  /* --- Easing. Deliberately overrides Tailwind's default `ease-out`. ----- */
+
+  /* Entrances, reveals, the aperture sweep. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* State changes that reverse — hover in and out. */
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /* Durations. Mirrored in seconds by `lib/motion.ts` for Framer Motion. */
+  --dur-micro: 180ms;
+  --dur-element: 420ms;
+  --dur-section: 720ms;
+
+  /* Page rhythm. Gutter and section spacing step up with the viewport; the
+     media queries below are the only place these two values change. */
+  --gutter: var(--spacing-md);
+  --section-gap: var(--spacing-2xl);
+
+  /* shadcn's `--radius` base, kept so its components stay on the scale. */
+  --radius: 14px;
+
+  /* The shadcn semantic names, re-pointed onto the palette above. The site
+     has no light theme (docs/PRD.md puts a toggle out of scope for v1), so
+     there is one set of values rather than a :root/.dark pair. */
+  --background: var(--color-ink);
+  --foreground: var(--color-chalk);
+  --card: var(--color-slate);
+  --card-foreground: var(--color-chalk);
+  --popover: var(--color-slate);
+  --popover-foreground: var(--color-chalk);
+  --primary: var(--color-chalk);
+  --primary-foreground: var(--color-ink);
+  --secondary: var(--color-slate);
+  --secondary-foreground: var(--color-chalk);
+  --muted: var(--color-slate);
+  --muted-foreground: var(--color-ash);
+  --accent: var(--color-sodium);
+  --accent-foreground: var(--color-ink);
+  --destructive: var(--color-sodium);
+  --border: var(--color-hairline);
+  --input: var(--color-hairline);
+  --ring: var(--color-sodium);
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+@media (min-width: 768px) {
+  :root {
+    --section-gap: var(--spacing-3xl);
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --gutter: var(--spacing-xl);
+  }
+}
+
+@theme inline {
+  /* Faces. Display carries the personality; body reads as though nobody
+     designed it; mono is for stacks, roles and outcomes only. */
+  --font-display: var(--font-bricolage), var(--font-geist-sans), ui-sans-serif,
+    system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-heading: var(--font-display);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
+    @apply border-border;
   }
   html {
     @apply font-sans;
+    background-color: var(--color-ink);
+    /* The hero binds motion to scroll progress; smooth scrolling on top of
+       that double-animates the aperture, so it stays off. */
+    scroll-behavior: auto;
+  }
+  body {
+    @apply bg-ink text-chalk text-body;
+    /* Nothing on this page is wider than the viewport by design. This is the
+       backstop that keeps a 3D overhang from producing a horizontal scrollbar. */
+    overflow-x: hidden;
   }
 }
 
-/* Baseline visible keyboard focus. Tasks may restyle this, but every
-   interactive element must keep a visible focus indicator. */
+/* The one visible focus indicator for the whole site. `--color-sodium` is
+   11.4:1 on `--color-ink`, so it clears the contrast floor on every surface
+   the site uses. */
 :focus-visible {
-  outline: 2px solid var(--foreground);
-  outline-offset: 2px;
+  outline: 2px solid var(--color-sodium);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
 }
