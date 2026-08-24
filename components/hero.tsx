@@ -90,7 +90,11 @@ export default function Hero() {
           <motion.p variants={m.fadeUp} className="mt-sm">
             <a
               href={`mailto:${profile.email}`}
-              className="inline-flex items-center rounded-md border border-hairline bg-slate/70 px-md py-xs font-mono text-meta uppercase text-chalk transition-colors duration-[var(--dur-micro)] ease-inout hover:border-sodium hover:text-sodium"
+              // `py-sm` rather than `py-xs`: at `--text-meta` the smaller step
+              // rendered a 43px-tall control, one pixel under the 44px tap
+              // target floor at every viewport. Both values are on the
+              // `docs/design.md` spacing scale.
+              className="inline-flex items-center rounded-md border border-hairline bg-slate/70 px-md py-sm font-mono text-meta uppercase text-chalk transition-colors duration-[var(--dur-micro)] ease-inout hover:border-sodium hover:text-sodium"
             >
               Email Awais
             </a>

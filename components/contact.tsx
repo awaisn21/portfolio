@@ -67,7 +67,13 @@ export default function Contact() {
       >
         <a
           href={`mailto:${profile.email}`}
-          className="inline-block break-words font-display text-h3 text-chalk transition-colors duration-[var(--dur-micro)] ease-inout hover:text-sodium"
+          // `--text-h3` on one line is a 25px box at 768px and 37px at 1440px
+          // — well under the 44px tap target floor, and the address only
+          // cleared it at 375px by accident, where it happens to wrap to two
+          // lines. `py-xs` pads the hit area to ~49px at every viewport and
+          // `-my-xs` pulls the box back by the same amount, so the block's
+          // internal rhythm is unchanged and only the target grows.
+          className="-my-xs inline-block break-words py-xs font-display text-h3 text-chalk transition-colors duration-[var(--dur-micro)] ease-inout hover:text-sodium"
         >
           <Address email={profile.email} />
         </a>
