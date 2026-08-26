@@ -1,203 +1,333 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/* ==========================================================================
+   Tokens — see docs/design.md ("Phase 1").
 
-/* -------------------------------------------------------------------------- */
-/* Design tokens                                                              */
-/*                                                                            */
-/* Every value below is transcribed from `docs/design.md`, which is the source */
-/* of truth. Components consume these by name — per CLAUDE.md no component may */
-/* contain a raw hex value, a raw font stack, or an invented spacing number.   */
-/* When a value changes in `docs/design.md`, change it here in the same commit.*/
-/* -------------------------------------------------------------------------- */
-
-@theme {
-  /* --- Palette. The room is monochrome; the only chroma is light. --------- */
-
-  /* Page base. Near-black with a faint violet cast so it reads as a room. */
-  --color-ink: #0b0b0f;
-  /* Raised surfaces: work plates, the contact block. */
-  --color-slate: #15161c;
-  /* Borders and rules. 1px only, never a fill. */
-  --color-hairline: #272a33;
-  /* Primary text. Warm off-white — pure white glares at full-bleed sizes. */
-  --color-chalk: #f2f1ed;
-  /* Secondary text, metadata, inactive states. 5.9:1 on --color-ink. */
-  --color-ash: #8b8d99;
-  /* Key light. The signature glow, link underlines, focus ring. */
-  --color-sodium: #ffb765;
-  /* Rim light. Depth cue on the signature geometry only — never text. */
-  --color-cobalt: #4c6fff;
-
-  /* --- Radius ------------------------------------------------------------ */
-
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 20px;
-  --radius-full: 999px;
-
-  /* --- Type scale. Fluid between the 375px and 1440px breakpoints. ------- */
-
-  --text-display: clamp(3.25rem, 11vw, 8.5rem);
-  --text-display--line-height: 0.92;
-  --text-display--letter-spacing: -0.03em;
-
-  --text-h2: clamp(2rem, 5.5vw, 4rem);
-  --text-h2--line-height: 1;
-  --text-h2--letter-spacing: -0.03em;
-
-  --text-h3: clamp(1.375rem, 2.4vw, 2rem);
-  --text-h3--line-height: 1.15;
-  --text-h3--letter-spacing: -0.02em;
-
-  --text-lead: clamp(1.0625rem, 1.6vw, 1.25rem);
-  --text-lead--line-height: 1.5;
-
-  --text-body: 1rem;
-  --text-body--line-height: 1.6;
-
-  --text-small: 0.875rem;
-  --text-small--line-height: 1.5;
-
-  --text-meta: 0.75rem;
-  --text-meta--line-height: 1.4;
-  --text-meta--letter-spacing: 0.12em;
-
-  /* --- Spacing. 4px base, named so components never write a raw number. -- */
-
-  --spacing-3xs: 4px;
-  --spacing-2xs: 8px;
-  --spacing-xs: 12px;
-  --spacing-sm: 16px;
-  --spacing-md: 24px;
-  --spacing-lg: 40px;
-  --spacing-xl: 64px;
-  --spacing-2xl: 96px;
-  --spacing-3xl: 144px;
-  --spacing-4xl: 208px;
-
-  /* --- Widths ------------------------------------------------------------ */
-
-  /* Content column cap. */
-  --container-content: 1120px;
-  /* Measure for body copy. */
-  --container-measure: 62ch;
-  /* Measure for the hero positioning line. */
-  --container-hero-line: 34ch;
-
-  /* --- Easing. Deliberately overrides Tailwind's default `ease-out`. ----- */
-
-  /* Entrances, reveals, the aperture sweep. */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  /* State changes that reverse — hover in and out. */
-  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
-}
+   Two colours. Everything else on this site is an opacity of --paper.
+   No third colour, no gradient, no shadow, no border radius, anywhere.
+   Every font size is fluid via clamp(); there are no fixed px font sizes.
+   ========================================================================== */
 
 :root {
-  /* Durations. Mirrored in seconds by `lib/motion.ts` for Framer Motion. */
-  --dur-micro: 180ms;
-  --dur-element: 420ms;
-  --dur-section: 720ms;
+  /* --- The two colours ---------------------------------------------------- */
+  --ink: #0B0B0B;
+  --paper: #E8E4DC;
 
-  /* Page rhythm. Gutter and section spacing step up with the viewport; the
-     media queries below are the only place these two values change. */
-  --gutter: var(--spacing-md);
-  --section-gap: var(--spacing-2xl);
+  /* --- Opacity levels. The whole tonal range of the site. ----------------- */
+  --o-display: 1;
+  --o-body: 0.7;
+  --o-label: 0.4;
+  --o-rule: 0.18;
+  /* The rail's own name sits between label and body. */
+  --o-rail-label: 0.45;
 
-  /* shadcn's `--radius` base, kept so its components stay on the scale. */
-  --radius: 14px;
+  /* Derived inks. Written once here so no component mixes its own. */
+  --paper-quiet: color-mix(in srgb, var(--paper) calc(var(--o-body) * 100%), transparent);
+  --paper-faint: color-mix(in srgb, var(--paper) calc(var(--o-label) * 100%), transparent);
+  --paper-rule: color-mix(in srgb, var(--paper) calc(var(--o-rule) * 100%), transparent);
 
-  /* The shadcn semantic names, re-pointed onto the palette above. The site
-     has no light theme (docs/PRD.md puts a toggle out of scope for v1), so
-     there is one set of values rather than a :root/.dark pair. */
-  --background: var(--color-ink);
-  --foreground: var(--color-chalk);
-  --card: var(--color-slate);
-  --card-foreground: var(--color-chalk);
-  --popover: var(--color-slate);
-  --popover-foreground: var(--color-chalk);
-  --primary: var(--color-chalk);
-  --primary-foreground: var(--color-ink);
-  --secondary: var(--color-slate);
-  --secondary-foreground: var(--color-chalk);
-  --muted: var(--color-slate);
-  --muted-foreground: var(--color-ash);
-  --accent: var(--color-sodium);
-  --accent-foreground: var(--color-ink);
-  --destructive: var(--color-sodium);
-  --border: var(--color-hairline);
-  --input: var(--color-hairline);
-  --ring: var(--color-sodium);
-}
+  /* --- Type scale. Fluid only. ------------------------------------------- */
+  --text-display: clamp(3rem, 13.5vw, 15rem);
+  --text-lead: clamp(1rem, 1.5vw, 1.25rem);
+  --text-meta: clamp(0.6875rem, 0.75vw, 0.8125rem);
 
-@media (min-width: 768px) {
-  :root {
-    --section-gap: var(--spacing-3xl);
-  }
-}
+  --leading-display: 0.82;
+  --tracking-display: -0.045em;
+  --tracking-meta: 0.14em;
 
-@media (min-width: 1024px) {
-  :root {
-    --gutter: var(--spacing-xl);
-  }
+  /* --- Space -------------------------------------------------------------- */
+  --edge: clamp(1rem, 3.2vw, 3rem);
+  --gap-sm: clamp(0.75rem, 1.2vw, 1rem);
+  --gap-md: clamp(1.25rem, 2.4vw, 2rem);
+
+  /* --- The rail ----------------------------------------------------------- */
+  --rail-w: 60px;
+  --rail-inset: 6vh;
+  --rail-bar: 2px;
+  /* Scroll progress, 0 to 1. Written by components/rail.tsx. */
+  --rail-p: 0;
+
+  /* --- Motion ------------------------------------------------------------- */
+  --dur-swap: 0.2s;
+
+  /* --- Focus -------------------------------------------------------------- */
+  --focus-width: 2px;
+  --focus-offset: 4px;
 }
 
 @theme inline {
-  /* Faces. Display carries the personality; body reads as though nobody
-     designed it; mono is for stacks, roles and outcomes only. */
-  --font-display: var(--font-bricolage), var(--font-geist-sans), ui-sans-serif,
-    system-ui, sans-serif;
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-heading: var(--font-display);
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-quiet: var(--paper-quiet);
+  --color-faint: var(--paper-faint);
+  --color-rule: var(--paper-rule);
 
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
+  /* Faces. next/font (app/layout.tsx) owns --font-display / --font-body /
+     --font-mono; these are the Tailwind-facing names, deliberately distinct
+     so a theme key never resolves to itself. */
+  --font-head: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  --font-text: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-meta: var(--font-mono), ui-monospace, monospace;
+
+  /* Radius utilities are removed from the theme: this site has none. */
+  --radius-*: initial;
 }
 
 @layer base {
-  * {
-    @apply border-border;
+  *,
+  *::before,
+  *::after {
+    border-radius: 0;
   }
+
   html {
-    @apply font-sans;
-    background-color: var(--color-ink);
-    /* The hero binds motion to scroll progress; smooth scrolling on top of
-       that double-animates the aperture, so it stays off. */
-    scroll-behavior: auto;
+    background-color: var(--ink);
+    color: var(--paper);
+    font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+    -webkit-text-size-adjust: 100%;
   }
+
   body {
-    @apply bg-ink text-chalk text-body;
-    /* Nothing on this page is wider than the viewport by design. This is the
-       backstop that keeps a 3D overhang from producing a horizontal scrollbar. */
-    overflow-x: hidden;
+    min-height: 100svh;
+    /* Nothing here is wider than the viewport by design. `clip` is the
+       backstop, and unlike `hidden` it does not turn body into a scroll
+       container, which would take the scroll away from Lenis. */
+    overflow-x: clip;
+  }
+
+  ::selection {
+    background: var(--paper);
+    color: var(--ink);
   }
 }
 
-/* The one visible focus indicator for the whole site. `--color-sodium` is
-   11.4:1 on `--color-ink`, so it clears the contrast floor on every surface
-   the site uses. */
+/* The one focus indicator for the whole site. Nothing may set outline: none
+   without putting an equivalent back. */
 :focus-visible {
-  outline: 2px solid var(--color-sodium);
-  outline-offset: 3px;
-  border-radius: var(--radius-sm);
+  outline: var(--focus-width) solid var(--paper);
+  outline-offset: var(--focus-offset);
+}
+
+/* --------------------------------------------------------------------------
+   Skip link — the site's only real navigation.
+   -------------------------------------------------------------------------- */
+
+.skip-link {
+  position: fixed;
+  top: var(--gap-sm);
+  left: var(--gap-sm);
+  z-index: 60;
+  padding: var(--gap-sm) var(--gap-md);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  border: 1px solid var(--paper-rule);
+  transform: translateY(calc(-100% - var(--gap-sm) - var(--focus-offset) * 2));
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* --------------------------------------------------------------------------
+   Rail — decorative scroll indicator. aria-hidden.
+   Desktop: a 60px column on the left edge holding a 1px line.
+   Under 768px: a 2px bar pinned to the top, no label.
+   -------------------------------------------------------------------------- */
+
+.rail {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--rail-bar);
+  z-index: 40;
+  pointer-events: none;
+}
+
+.rail-track,
+.rail-fill {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--rail-bar);
+}
+
+.rail-track {
+  background: var(--paper-rule);
+}
+
+.rail-fill {
+  background: var(--paper-quiet);
+  transform: scaleX(var(--rail-p));
+  transform-origin: left center;
+}
+
+.rail-label {
+  display: none;
+}
+
+.rail-label-text {
+  display: block;
+}
+
+@media (min-width: 768px) {
+  .rail {
+    inset: 0 auto 0 0;
+    width: var(--rail-w);
+    height: auto;
+  }
+
+  .rail-track,
+  .rail-fill {
+    inset: var(--rail-inset) auto var(--rail-inset) 50%;
+    width: 1px;
+    height: auto;
+    transform: translateX(-50%);
+  }
+
+  .rail-fill {
+    transform: translateX(-50%) scaleY(var(--rail-p));
+    transform-origin: center top;
+  }
+
+  .rail-label {
+    display: block;
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--rail-inset) + var(--gap-md));
+    transform: translateX(-50%) rotate(180deg);
+    writing-mode: vertical-rl;
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: var(--text-meta);
+    letter-spacing: var(--tracking-meta);
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--paper);
+    opacity: var(--o-rail-label);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Page shell
+   -------------------------------------------------------------------------- */
+
+.shell {
+  padding-inline: var(--edge);
+}
+
+@media (min-width: 768px) {
+  .shell {
+    padding-left: calc(var(--rail-w) + var(--edge));
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Hero
+   -------------------------------------------------------------------------- */
+
+.hero {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding-block: calc(var(--rail-inset) + var(--gap-md)) var(--gap-md);
+}
+
+.hero-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.hero-body {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+}
+
+.hero-eyebrow {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--paper-faint);
+}
+
+.hero-title {
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  color: var(--paper);
+  margin: 0;
+}
+
+.hero-line-mask {
+  display: block;
+  overflow: hidden;
+}
+
+.hero-line {
+  display: block;
+  /* The descender of the second line would be clipped by the mask without
+     this; the mask is the height of the line box, not of the glyphs. */
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.hero-lead {
+  font-size: var(--text-lead);
+  line-height: 1.45;
+  max-width: 34ch;
+  color: var(--paper-quiet);
+}
+
+.hero-foot {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--gap-md);
+}
+
+.hero-index {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: var(--gap-md);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--paper-faint);
+}
+
+.hero-index-num {
+  color: var(--paper-quiet);
+  margin-right: 0.6em;
+}
+
+@media (min-width: 768px) {
+  .hero-index {
+    display: flex;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Section stubs — Phase 2 fills these. They exist now so the rail has
+   something to track.
+   -------------------------------------------------------------------------- */
+
+.section-stub {
+  min-height: 100vh;
 }

@@ -3,103 +3,82 @@
 /**
  * The hero.
  *
- * `docs/design.md`: "a full-viewport dark stage: the name set in display type
- * sits centred behind the aperture, the one-line description sits under it at
- * `--text-lead`, and a single primary action — an email link — sits under
- * that; nothing else competes."
+ * A full viewport of near-empty room with the name sitting on the bottom-left
+ * corner. Every word here is the owner's own, from `docs/content.md`.
  *
- * The section is a two-viewport scroll track with a one-viewport sticky stage
- * inside it. Scrolling the track drives the aperture open; it does not move the
- * copy, pin the page, or change the document height beyond the hero's own two
- * viewports.
+ * The two title lines rise out of their own overflow-hidden wrappers on mount.
+ * Their start state is set in a layout effect rather than in CSS, so the server
+ * -rendered markup is already the finished composition: with JavaScript off, or
+ * under `prefers-reduced-motion`, nothing is hidden and nothing has to arrive.
  *
- * Copy comes from `lib/content.ts` only. Motion comes from `lib/motion.ts`
- * only — nothing here writes a duration, an easing curve, or a delay.
+ * `#hero-canvas` is the empty stage Phase 2 mounts WebGL into. It sits behind
+ * the type at z-index 0 and is decorative, so it is hidden from assistive tech.
  */
 
 import { useRef } from "react";
-import { motion, useScroll, useSpring } from "motion/react";
-import Aperture from "@/components/aperture";
-import { profile } from "@/lib/content";
-import { scrollSpring, useReducedMotionSafe } from "@/lib/motion";
+import { gsap, useIsomorphicLayoutEffect } from "@/lib/gsap";
+
+const EYEBROW = "CS @ LUMS / LAHORE, PAKISTAN";
+
+const TITLE_LINES = ["Muhammad", "Awais Nadeem"];
+
+const LEAD = "I ship complete products end to end, not class assignments.";
+
+const INDEX = [
+  { number: "01", name: "About" },
+  { number: "02", name: "Selected work" },
+  { number: "03", name: "Contact" },
+];
+
+const RISE = {
+  yPercent: 110,
+  duration: 1.1,
+  ease: "power3.out",
+  stagger: 0.08,
+};
 
 export default function Hero() {
-  const m = useReducedMotionSafe();
-  const track = useRef<HTMLElement>(null);
+  const rootRef = useRef<HTMLElement>(null);
 
-  const { scrollYProgress } = useScroll({
-    target: track,
-    offset: ["start start", "end end"],
-  });
-  // Smoothed so the aperture never snaps on a trackpad flick.
-  const progress = useSpring(scrollYProgress, scrollSpring);
+  useIsomorphicLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const context = gsap.context(() => {
+      gsap.from(".hero-line", RISE);
+    }, root);
+
+    return () => context.revert();
+  }, []);
 
   return (
-    <section
-      ref={track}
-      aria-labelledby="hero-name"
-      className="relative h-[180svh]"
-    >
-      <div className="sticky top-0 h-[100svh] w-full overflow-hidden">
-        <Aperture progress={progress} />
+    <section id="intro" className="hero shell" aria-label="Introduction">
+      <div id="hero-canvas" className="hero-canvas" aria-hidden="true" />
 
-        {/*
-          The key light floods forward as the aperture opens, and `--color-chalk`
-          on `--color-sodium` is far under the 4.5:1 floor in `docs/design.md`.
-          This is the room's own shadow: `--color-ink` held under the copy so the
-          words stay readable at every point in the sweep, fading out well before
-          the edges so the light still reaches the frame.
-        */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(62% 44% at 50% 50%, color-mix(in oklab, var(--color-ink) 86%, transparent) 0%, color-mix(in oklab, var(--color-ink) 62%, transparent) 52%, transparent 78%)",
-          }}
-        />
+      <div className="hero-body">
+        <p className="hero-eyebrow">{EYEBROW}</p>
 
-        <motion.div
-          variants={m.stagger}
-          initial="hidden"
-          animate="visible"
-          className="relative z-10 mx-auto flex h-full max-w-content flex-col items-center justify-center gap-md px-[var(--gutter)] text-center"
-        >
-          <motion.h1
-            id="hero-name"
-            variants={m.fadeUp}
-            className="font-display text-display text-balance text-chalk"
-          >
-            {profile.name}
-          </motion.h1>
+        <h1 className="hero-title">
+          {TITLE_LINES.map((line) => (
+            <span className="hero-line-mask" key={line}>
+              <span className="hero-line">{line}</span>
+            </span>
+          ))}
+        </h1>
 
-          <motion.p
-            variants={m.fadeUp}
-            className="max-w-measure text-lead text-chalk"
-          >
-            {profile.oneLiner}
-          </motion.p>
+        <p className="hero-lead">{LEAD}</p>
+      </div>
 
-          <motion.p
-            variants={m.fadeUp}
-            className="max-w-hero-line text-small text-ash"
-          >
-            {profile.positioning.text}
-          </motion.p>
-
-          <motion.p variants={m.fadeUp} className="mt-sm">
-            <a
-              href={`mailto:${profile.email}`}
-              // `py-sm` rather than `py-xs`: at `--text-meta` the smaller step
-              // rendered a 43px-tall control, one pixel under the 44px tap
-              // target floor at every viewport. Both values are on the
-              // `docs/design.md` spacing scale.
-              className="inline-flex items-center rounded-md border border-hairline bg-slate/70 px-md py-sm font-mono text-meta uppercase text-chalk transition-colors duration-[var(--dur-micro)] ease-inout hover:border-sodium hover:text-sodium"
-            >
-              Email Awais
-            </a>
-          </motion.p>
-        </motion.div>
+      <div className="hero-foot">
+        <ol className="hero-index">
+          {INDEX.map((entry) => (
+            <li key={entry.number}>
+              <span className="hero-index-num">{entry.number}</span>
+              {entry.name}
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );

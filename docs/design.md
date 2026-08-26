@@ -1,207 +1,210 @@
-# Design plan
+# Design plan — Phase 1 (revamp)
 
 Source of truth for every colour, type, spacing and motion value in this site.
-Derived from the design brief in `docs/content.md`. Nothing here may be
-overridden in a component — tokens land in `app/globals.css` in T2 and
-components consume them by name.
+Nothing here may be overridden in a component: tokens live in `app/globals.css`
+and components consume them by name.
 
-Brief, restated in one line: **an art piece you are welcomed into — a dark
-room, one warm light, and a scroll that moves in three dimensions.**
+This document replaces the previous plan (the "aperture": a violet-cast
+near-black room, a warm sodium key light, a cool cobalt rim, 14px radii,
+Bricolage Grotesque + Geist, `@react-three/fiber` slats). That direction was
+abandoned before Phase 1; the components that implemented it are gone from the
+tree and the reasoning is in `docs/decisions.md`.
+
+Brief, restated in one line: **two colours, one enormous name, and a scroll
+that behaves like an instrument.**
 
 ---
 
 ## Palette
 
-Six values. The room is monochrome; the only chroma in the site is *light*.
+Two values. There is no third colour, no gradient and no shadow anywhere on
+this site.
 
 | Token | Hex | Role |
 | --- | --- | --- |
-| `--ink` | `#0B0B0F` | Page base. Near-black with a faint violet cast so it reads as a room, not as `#000`. |
-| `--slate` | `#15161C` | Raised surfaces: work plates, the contact block, anything sitting above the base. |
-| `--hairline` | `#272A33` | Borders and rules. Used at 1px, never as a fill. |
-| `--chalk` | `#F2F1ED` | Primary text. Warm off-white — pure `#FFFFFF` on `--ink` glares at full-bleed sizes. |
-| `--ash` | `#8B8D99` | Secondary text, metadata, inactive states. 5.9:1 on `--ink`. |
-| `--sodium` | `#FFB765` | **Key light.** The signature glow, link underlines, focus ring, the one hovered plate. 11.4:1 on `--ink`. |
-| `--cobalt` | `#4C6FFF` | **Rim light.** Far-side depth cue on 3D geometry only. Never text, never a fill, never a border. |
+| `--ink` | `#0B0B0B` | The page. The only background. |
+| `--paper` | `#E8E4DC` | Everything else. |
 
-Rules for use:
-- `--sodium` and `--cobalt` are a *lighting pair*, not a brand palette. They exist
-  to give the signature element physical depth: warm light in front, cool light
-  behind. Outside the signature, `--sodium` appears only on focus rings, link
-  underlines, and one hovered element at a time.
-- No gradients other than the light falloff inside the signature element.
-- Contrast floor: any text pairing must clear 4.5:1 against its own background.
-  `--ash` on `--slate` is 5.4:1 and is the lowest pairing permitted.
+Every other tone is an opacity of `--paper`, and there are four of them:
 
-Radius: `--radius: 14px` base (`sm` 8px, `lg` 20px, `full` 999px). Soft, not
-squared — see the constraint check below.
+| Token | Value | Used for |
+| --- | --- | --- |
+| `--o-display` | `1.0` | The name. Nothing else earns full strength. |
+| `--o-body` | `0.7` | Body copy, the lit part of the rail, the index numbers. |
+| `--o-label` | `0.4` | Mono labels, the eyebrow, the index names. |
+| `--o-rule` | `0.18` | The rail's unlit track, the skip link's border. |
+| `--o-rail-label` | `0.45` | The rail's own section name, the one tone between label and body. |
+
+The mixes are written once, in `app/globals.css`, as `--paper-quiet` (0.7),
+`--paper-faint` (0.4) and `--paper-rule` (0.18). No component mixes its own.
+
+Radius: **zero, everywhere.** The `--radius-*` namespace is removed from the
+Tailwind theme so there are no `rounded-*` utilities to reach for, and a base
+rule sets `border-radius: 0` on every element. Nothing on this site is round.
 
 ---
 
 ## Type
 
-**Display — Bricolage Grotesque** (variable, `next/font/google`). A grotesque with
-slightly irregular terminals and a real width axis. Carries "precise and playful"
-without a novelty face. Used for the name, section headings, and project titles.
-Weights 400–700, optical sizing on, `letter-spacing: -0.03em` at display sizes.
+**Display — Archivo, weight 800** (`next/font/google`, `--font-display`). A
+tight grotesque that holds together at 13.5vw. Used for the name and nothing
+else in Phase 1.
 
-**Body — Geist Sans** (`next/font/google`). Deliberately quiet. The display face
-and the signature element carry the personality; body copy should read as though
-nobody designed it.
+**Body — Inter, weights 400 and 500** (`--font-body`). Quiet on purpose. The
+name carries the personality; body copy should read as though nobody designed
+it.
 
-**Metadata — Geist Mono.** For stacks, roles and outcomes only — the content in
-`docs/content.md` is dense with framework names and numbers, and a mono face
-makes them scannable instead of decorative. Uppercase, `letter-spacing: 0.12em`.
+**Metadata — JetBrains Mono, weight 400** (`--font-mono`). The eyebrow, the
+index, the rail label, the skip link. Uppercase, tracked `+0.14em`.
+
+All three are self-hosted by `next/font` and exposed as CSS variables from
+`app/layout.tsx`. There are no font links in `<head>`.
 
 ### Scale
 
-Fluid, clamped between the 375px and 1440px breakpoints. Line-height falls as
-size rises.
+Fluid only. There is no fixed px font size in the stylesheet, and
+`tests/site.spec.ts` asserts it.
 
-| Token | Size | Line height | Face |
-| --- | --- | --- | --- |
-| `--text-display` | `clamp(3.25rem, 11vw, 8.5rem)` | 0.92 | Display |
-| `--text-h2` | `clamp(2rem, 5.5vw, 4rem)` | 1.0 | Display |
-| `--text-h3` | `clamp(1.375rem, 2.4vw, 2rem)` | 1.15 | Display |
-| `--text-lead` | `clamp(1.0625rem, 1.6vw, 1.25rem)` | 1.5 | Body |
-| `--text-body` | `1rem` | 1.6 | Body |
-| `--text-small` | `0.875rem` | 1.5 | Body |
-| `--text-meta` | `0.75rem` | 1.4 | Mono |
+| Token | Value | Line height | Tracking | Face |
+| --- | --- | --- | --- | --- |
+| `--text-display` | `clamp(3rem, 13.5vw, 15rem)` | `0.82` | `-0.045em` | Display |
+| `--text-lead` | `clamp(1rem, 1.5vw, 1.25rem)` | `1.45` | — | Body |
+| `--text-meta` | `clamp(0.6875rem, 0.75vw, 0.8125rem)` | — | `+0.14em` | Mono |
 
-Measure is capped at `--measure: 62ch` for body copy, `34ch` for the hero
-positioning line.
+Measure for the lead line is capped at `34ch`.
 
-### Spacing
+### Space
 
-4px base, named so components never write a raw number.
+Three fluid steps, so spacing scales with the type rather than stepping at
+breakpoints:
 
-`--space-3xs 4` · `--space-2xs 8` · `--space-xs 12` · `--space-sm 16` ·
-`--space-md 24` · `--space-lg 40` · `--space-xl 64` · `--space-2xl 96` ·
-`--space-3xl 144` · `--space-4xl 208` (px)
+`--edge: clamp(1rem, 3.2vw, 3rem)` · `--gap-sm: clamp(0.75rem, 1.2vw, 1rem)` ·
+`--gap-md: clamp(1.25rem, 2.4vw, 2rem)`
 
-Section rhythm: `--space-3xl` between sections on desktop, `--space-2xl` below
-768px. Gutter: `--space-md` on mobile, `--space-xl` from 1024px. Content column
-maxes at `--width-content: 1120px`.
+From 768px up, the page's left padding is `--rail-w + --edge` so no content
+sits under the rail.
 
 ---
 
 ## Layout
 
-One page, one column, read top to bottom, with the 3D signature occupying the
-first screen and a half. The hero is a full-viewport dark stage: the name set in
-display type sits centred behind the aperture (below), the one-line description
-from `docs/content.md` sits under it at `--text-lead`, and a single primary
-action — an email link — sits under that; nothing else competes. Scrolling past
-the hero opens the aperture and hands the page over to **Selected work**, which
-is a stack of four full-width plates rather than a grid of cards: each plate is
-a `--slate` panel holding the project name at `--text-h3`, the one-line
-description, and a mono row of role / stack / outcome, with the link as the
-plate's only interactive target. Plates are typographic, not image-led —
-`docs/content.md` supplies no project imagery, so the design must not depend on
-it. **About** follows as a single measured column of body copy over the bare
-`--ink` base — the quietest moment on the page, deliberately, after the work.
-**Contact** closes as one `--slate` block: the email as a real `mailto:` set at
-`--text-h3`, then GitHub, LinkedIn and X as a mono row. The footer is one
-hairline and one line of mono text. No sticky header, no nav, no scroll
-progress bar — the aperture already tells you where you are.
+One page, one column, read top to bottom. A 60px rail is pinned to the left
+edge for the whole document; under 768px it collapses to a 2px bar across the
+top and the page runs full width. The hero is a full `100svh` of empty room
+with everything pushed into the bottom-left corner: a mono eyebrow, the name at
+`--text-display`, and one line of body copy under it. The bottom-right corner
+carries a mono index of the three sections below, hidden under 768px where
+there is no room for it. Behind the type sits `#hero-canvas`, an empty
+absolutely-positioned stage at z-index 0 that Phase 2 mounts WebGL into.
 
-Numbered markers (01/02/03) are **not** used. The four projects are a set, not a
-sequence, and numbering them would imply a ranking `docs/content.md` does not
-give.
+Below the hero, Phase 1 leaves three empty full-viewport sections — `about`,
+`work`, `contact` — each with an `aria-label`, so the document outline and the
+rail's tracking are settled before Phase 2 fills them.
+
+The page's only real navigation is a skip link, which is the first focusable
+element and is off-screen until it takes focus. The rail is `aria-hidden`.
+
+Numbered markers **are** used, once, in the hero index (`01 About / 02 Selected
+work / 03 Contact`). This is the one place the content is genuinely a sequence:
+it is the reading order of the page below, and the rail fills in that same
+order as you scroll.
 
 ---
 
 ## Signature
 
-**The aperture.** The hero is closed when you land: a shallow 3D array of ~18
-thin vertical slats spanning the viewport, edge-on and nearly shut, rendered in
-`@react-three/fiber`. A single warm `--sodium` key light sits behind them, so at
-rest all you see is thin bars of light between near-black blades, with a faint
-`--cobalt` rim catching their far edges. As you scroll the first viewport, the
-slats rotate open in a staggered sweep from the centre outward, the warm light
-floods forward, and the name and positioning line are revealed standing behind
-them. The slats do not disappear — they settle to a fully open, edge-on position
-and become the vertical rails the work plates slide along further down the page.
+**The name at viewport scale, and the rail that measures the page.**
 
-Why this and not something else: the brief asks for a site that "feels like it's
-welcoming you in" and for scroll-driven 3D rather than a static scroll. An
-opening door is literally that, it gives the scroll a job beyond translating
-content upward, and it explains the palette — the site is monochrome because the
-only colour in the room is the light coming through.
+The name is set at `13.5vw` — wide enough that at every viewport it is the
+first and only thing in the room, sitting on the floor of the screen rather
+than centred in it. It arrives on load: each line rises out of its own
+overflow-hidden wrapper from `yPercent 110` to `0`, staggered by `0.08s` on
+`power3.out`, so the page assembles itself from the bottom up.
 
-This is the one bold element. Everything else on the page — plates, about,
-contact, footer — stays flat, quiet and typographic. If a second piece of
-decoration starts competing with the aperture, the second piece is wrong.
+The rail is the counterweight. A 1px line inset `6vh` top and bottom, at 0.18
+opacity, with a lit segment whose length is the document's scroll progress, and
+the current section's name set in mono and rotated to read up the page. It is
+the only piece of chrome on the site, it never moves, and it is the reason the
+site needs no header.
 
-Constraints on the implementation (for T5):
-- Under `prefers-reduced-motion`, the aperture renders **already open and
-  static**: no rotation, no scroll binding, no `useFrame` loop. The hero must be
-  fully legible in that state.
-- The scroll binding drives rotation only. It never hijacks scroll position,
-  never pins, and never changes document height beyond the hero's own two
-  viewports.
-- Below 768px the slat count drops to ~10 and the geometry flattens; the effect
-  must never cause horizontal overflow at 375px.
-- If WebGL is unavailable, the hero falls back to the open, static composition.
-  A missing canvas must not produce a console error.
+Why this and not something else: the brief in `docs/content.md` asks for a site
+that feels like it is welcoming you in and for the best scrolling a visitor has
+had on a portfolio. Two colours and one enormous name is the welcome; Lenis
+driven off GSAP's ticker, with the rail as its readout, is the scroll.
+
+This is where the boldness is spent. Everything else stays quiet.
 
 ---
 
 ## Motion
 
-Values live as named variants in `lib/motion.ts` (T4). Components import them;
-no component writes an inline transition object.
+GSAP + ScrollTrigger, with Lenis for smoothing. `lib/gsap.ts` registers
+ScrollTrigger once and is the only place components import GSAP from.
 
-| Token | Value | Used for |
-| --- | --- | --- |
-| `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | Entrances, reveals, the aperture sweep |
-| `--ease-inout` | `cubic-bezier(0.65, 0, 0.35, 1)` | State changes that reverse (hover in/out) |
-| `--dur-micro` | `180ms` | Hover, focus, underline |
-| `--dur-element` | `420ms` | A single plate or line arriving |
-| `--dur-section` | `720ms` | A section reveal, the aperture opening |
+| Value | Used for |
+| --- | --- |
+| `yPercent 110 → 0`, `1.1s`, `power3.out`, stagger `0.08` | The hero lines, on mount |
+| `0.2s` (0.1 out, 0.1 in), linear | The rail's section-name swap |
+| Lenis `lerp 0.1`, `smoothWheel` | The scroll itself |
 
-- Scroll progress is smoothed with a spring (`stiffness 120, damping 30, mass 0.4`)
-  so the aperture never snaps on a trackpad flick.
-- Scroll reveals use `whileInView` with `viewport={{ once: true, amount: 0.35 }}`
-  — they fire once and do not replay on scroll-up.
-- Stagger between siblings: `0.06s`, capped at six children.
-- Every variant has a reduced-motion twin that resolves to opacity 1, no
-  transform, duration 0.
+Rules:
+- Lenis never runs its own rAF loop. `autoRaf` is off, `gsap.ticker` advances
+  it, `lenis.on('scroll', ScrollTrigger.update)` closes the loop, and
+  `gsap.ticker.lagSmoothing(0)` keeps the clock real-time. Two loops for one
+  page is one too many.
+- Scroll progress comes from a **single** ScrollTrigger, `start: 0`,
+  `end: 'max'`. Section names come from one short trigger per section, crossing
+  at 55% of the viewport.
+- Every ScrollTrigger and every `gsap.ticker` callback is removed on unmount.
+- Under `prefers-reduced-motion: reduce`: Lenis is not instantiated at all, no
+  ScrollTrigger is created, and every element renders in its final state. The
+  hero's start state is set in a layout effect rather than in CSS, so the
+  server-rendered markup is already the finished composition — with JavaScript
+  off, or under reduced motion, nothing is hidden and nothing has to arrive.
+
+---
+
+## Focus
+
+One indicator, site-wide: `outline: 2px solid var(--paper)`, `outline-offset:
+4px`, on `:focus-visible`. Nothing sets `outline: none` without putting an
+equivalent back. `tests/site.spec.ts` focuses every focusable element on the
+page and fails if any of them has no ring.
 
 ---
 
 ## Constraint check
 
-Checked against the three banned defaults in `CLAUDE.md`, and revised where it
-failed.
+Checked against the three banned defaults in `CLAUDE.md`.
 
-- **(a) Cream + high-contrast serif + terracotta** — not applicable. Dark base,
-  no serif anywhere in the plan.
-- **(b) Near-black + one acid-green or vermilion accent** — the first draft
-  failed this: `#0B0B0F` with a single amber accent is the same shape of idea.
-  Revised twice. The base is no longer neutral near-black but carries a violet
-  cast, the text is warm `--chalk` rather than white, and the chroma is a
-  two-source *lighting* system (`--sodium` key, `--cobalt` rim) that exists to
-  make the signature geometry read as physical — not a single accent stamped on
-  buttons and headings. Neither accent is acid-green or vermilion.
-- **(c) Broadsheet, hairline rules, zero radius** — the first draft used 0px
-  radius and rules between every section. Revised: radius base is 14px, and
-  hairlines are limited to two on the whole page (above the contact block, above
-  the footer). Section separation is done with space, not lines.
+- **(a) Cream + high-contrast serif + terracotta** — no. Dark base, no serif
+  anywhere, no terracotta.
+- **(b) Near-black + one acid-green or vermilion accent** — no. There is no
+  accent at all. The palette is two values and the entire tonal range is
+  opacity of one of them, which is the opposite move from stamping a bright
+  hue on buttons and headings.
+- **(c) Broadsheet layout with hairline rules and zero border-radius** — this
+  is the one to be honest about. The radius **is** zero and there **is** a
+  hairline, both specified directly by the site's owner, so the site is not
+  free to revise them. What it does avoid is the broadsheet: there is no
+  multi-column grid, no rules between sections, no rule used as decoration.
+  The single hairline on the page is an instrument — it reports scroll position
+  and section — and the separation between sections is done with a full
+  viewport of empty space, not with lines.
 
-Also checked: boldness is spent in exactly one place (the aperture); numbered
-markers are absent because the content is not a sequence.
+Boldness is spent in exactly one place: the name and the rail that answers it.
 
 ---
 
-## Notes for later tasks
+## Notes for later phases
 
-- `components/portfolio-gallery.tsx` and its Unsplash placeholder projects are
-  scaffolding from before this plan. T5/T6 replace them; nothing in this
-  document should be read as endorsing them.
-- `app/globals.css` currently ships the default shadcn light/dark token set.
-  T2 replaces those values with the tokens above. The site has no light theme —
-  `docs/PRD.md` puts a theme toggle out of scope for v1, and the brief specifies
-  a dark base.
-- Project imagery and two project links are missing from `docs/content.md`; see
-  `docs/blocked.md`. The layout above is designed to be complete without them.
+- Phase 2 mounts WebGL into `#hero-canvas`. It inherits the two-colour rule:
+  whatever is drawn there is `--ink` and `--paper` and nothing else.
+- `app/icon.svg` and `app/favicon.ico` still carry the abandoned aperture mark
+  and its hex values. They are the only files on the site off this palette; see
+  `docs/blocked.md`.
+- The Open Graph card was written against the abandoned palette and has been
+  removed rather than half-ported. See `docs/blocked.md`.
+- About, Selected work and Contact are empty stubs. Their copy comes from
+  `docs/content.md` and nowhere else, and two project links and the About bio
+  are still missing there.
