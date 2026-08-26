@@ -12,11 +12,15 @@ uniform vec2 uDepthRange;
 
 varying float vResolved;
 varying float vDepth;
+varying float vCoc;
 
 void main() {
-  // A round point rather than the square gl_Point quad.
+  // A round point rather than the square gl_Point quad. The edge widens as the
+  // point defocuses, so a point off the focal plane is a soft disc rather than
+  // a large hard dot.
   float dist = length(gl_PointCoord - vec2(0.5));
-  float disc = 1.0 - smoothstep(0.35, 0.5, dist);
+  float inner = mix(0.35, 0.0, vCoc);
+  float disc = 1.0 - smoothstep(inner, 0.5, dist);
   if (disc <= 0.001) discard;
 
   // Scattered points are faint; resolved ones firm up.
@@ -25,6 +29,10 @@ void main() {
   // Depth: far points sit back rather than crowding the near ones.
   float far = smoothstep(uDepthRange.x, uDepthRange.y, vDepth);
   alpha *= mix(1.0, 0.25, far);
+
+  // A defocused point spreads the same light over a larger disc, so it dims by
+  // the same token. Nothing in this shader ever gets brighter.
+  alpha *= mix(1.0, 0.25, vCoc);
 
   gl_FragColor = vec4(uColor, alpha * disc);
 }

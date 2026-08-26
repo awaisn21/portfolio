@@ -11,21 +11,14 @@
  * -rendered markup is already the finished composition: with JavaScript off, or
  * under `prefers-reduced-motion`, nothing is hidden and nothing has to arrive.
  *
- * `#hero-canvas` is the stage the point cloud is mounted into. It sits behind
- * the type at z-index 0 and is decorative, so it is hidden from assistive tech.
+ * The point cloud is no longer mounted here. It lives in
+ * `components/scene-canvas.tsx`, one canvas fixed behind the whole document,
+ * so the camera can travel past this section without the context being torn
+ * down. This file is type and nothing else.
  */
 
 import { useRef } from "react";
-import dynamic from "next/dynamic";
 import { gsap, useIsomorphicLayoutEffect } from "@/lib/gsap";
-
-/**
- * The point cloud is client-only: `ssr: false` keeps three and R3F out of the
- * server render entirely, so the hero's markup is the same with or without it.
- */
-const HeroCanvas = dynamic(() => import("@/components/hero-canvas"), {
-  ssr: false,
-});
 
 const EYEBROW = "CS @ LUMS / LAHORE, PAKISTAN";
 
@@ -63,10 +56,6 @@ export default function Hero() {
 
   return (
     <section id="intro" className="hero shell" aria-label="Introduction">
-      <div id="hero-canvas" className="hero-canvas" aria-hidden="true">
-        <HeroCanvas />
-      </div>
-
       <div className="hero-body">
         <p className="hero-eyebrow">{EYEBROW}</p>
 

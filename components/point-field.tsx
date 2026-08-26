@@ -8,9 +8,14 @@
  * and the shader reads the scatter by its own name, so they share one buffer
  * rather than uploading it twice.
  *
+ * The same 24,000 points carry three targets and are never destroyed or
+ * recreated: `aScatter` (station 1's unstructured cloud), `aLattice` (station
+ * 1 resolved) and `aStrata` (station 2, the lattice delaminated into four
+ * layers). The vertex shader chains the two morphs.
+ *
  * Everything that changes per frame is written through the material ref inside
- * `useFrame`: the uniforms, the camera distance and the pointer drift. Nothing
- * mutates in an effect, so there is one place to look for per-frame state.
+ * `useFrame`, reading the scroll from `components/camera-rig.tsx`. Nothing
+ * mutates in an effect, and this file owns no scroll binding of its own.
  *
  * Nothing here writes a colour down: `--paper` is read off the stylesheet and
  * handed to the shader as a vec3, so the cloud cannot drift off the palette.
@@ -19,7 +24,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { gsap } from "@/lib/gsap";
+import { journey } from "@/components/camera-rig";
 import fragmentShader from "@/shaders/point-field.frag.glsl";
 import vertexShader from "@/shaders/point-field.vert.glsl";
 
@@ -43,9 +48,45 @@ const POINT_SIZE = 30;
 const ALPHA_SCATTER = 0.3;
 const ALPHA_RESOLVED = 0.75;
 
-/** How far the camera leans toward the pointer. A few degrees at this depth. */
-const DRIFT = 0.55;
-const DRIFT_DAMPING = 1.8;
+/** The four strata, spread along z. Each keeps its own xy grid. */
+const STRATA_COUNT = 4;
+const STRATA_NEAR = -14;
+const STRATA_FAR = -26;
+
+/**
+ * How much larger an out of focus point is drawn. Lower this toward 1.4 before
+ * touching anything else if the hero reads mushy.
+ */
+const COC_GAIN = 2.2;
+
+/** The largest a point may be drawn, in CSS pixels. The bokeh limit. */
+const MAX_POINT_SIZE = 10;
+
+/** How far scroll velocity spreads the field along the travel axis. */
+const SMEAR = 1.1;
+
+/** The pointer's reach, and how far it can shove a point: one grid cell. */
+const REPEL_RADIUS = 1.6;
+
+/**
+ * The distance the camera has to sit back for the whole lattice to fit.
+ *
+ * `components/camera-rig.tsx` uses this as station 1, so the hero frames the
+ * same way it did before the camera could move.
+ */
+export function heroDistance(
+  columns: number,
+  rows: number,
+  aspect: number,
+  fov: number,
+): number {
+  const halfFov = THREE.MathUtils.degToRad(fov) / 2;
+  const fitHeight = latticeHeight(columns, rows) / 2 / Math.tan(halfFov);
+  const fitWidth = LATTICE_WIDTH / 2 / (Math.tan(halfFov) * aspect);
+  // On a narrow viewport, fitting the full width would push the camera so far
+  // back the points vanish, so the lattice is allowed to run off the sides.
+  return Math.min(Math.max(fitHeight, fitWidth), fitHeight * 1.5);
+}
 
 /* -------------------------------------------------------------------------- */
 /* Geometry                                                                   */
@@ -55,6 +96,7 @@ function buildGeometry(columns: number, rows: number): THREE.BufferGeometry {
   const count = columns * rows;
   const scatter = new Float32Array(count * 3);
   const lattice = new Float32Array(count * 3);
+  const strata = new Float32Array(count * 3);
   const delay = new Float32Array(count);
   const seed = new Float32Array(count);
 
@@ -66,9 +108,22 @@ function buildGeometry(columns: number, rows: number): THREE.BufferGeometry {
     const column = i % columns;
     const row = Math.floor(i / columns);
 
-    lattice[i * 3] = column * spacing - halfWidth;
-    lattice[i * 3 + 1] = row * spacing - halfHeight;
+    const x = column * spacing - halfWidth;
+    const y = row * spacing - halfHeight;
+
+    lattice[i * 3] = x;
+    lattice[i * 3 + 1] = y;
     lattice[i * 3 + 2] = 0;
+
+    // Which stratum this point belongs to, from its place in the grid. A 2x2
+    // interleave rather than four contiguous blocks: every stratum then spans
+    // the full extent at double spacing, so each layer is a coherent grid
+    // rather than a quarter of one.
+    const stratum = (column % 2) + 2 * (row % 2);
+    strata[i * 3] = x;
+    strata[i * 3 + 1] = y;
+    strata[i * 3 + 2] =
+      STRATA_NEAR + ((STRATA_FAR - STRATA_NEAR) * stratum) / (STRATA_COUNT - 1);
 
     scatter[i * 3] = (Math.random() - 0.5) * SCATTER.x;
     scatter[i * 3 + 1] = (Math.random() - 0.5) * SCATTER.y;
@@ -84,6 +139,7 @@ function buildGeometry(columns: number, rows: number): THREE.BufferGeometry {
   geometry.setAttribute("position", scatterAttribute);
   geometry.setAttribute("aScatter", scatterAttribute);
   geometry.setAttribute("aLattice", new THREE.BufferAttribute(lattice, 3));
+  geometry.setAttribute("aStrata", new THREE.BufferAttribute(strata, 3));
   geometry.setAttribute("aDelay", new THREE.BufferAttribute(delay, 1));
   geometry.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
 
@@ -126,26 +182,29 @@ export default function PointField({
   columns,
   rows,
   reduced,
+  smear,
+  repel,
 }: {
   columns: number;
   rows: number;
   reduced: boolean;
+  /** Motion blur from scroll velocity. Off under 768px. */
+  smear: boolean;
+  /** Pointer repulsion. Off under 768px. */
+  repel: boolean;
 }) {
   const materialRef = useRef<THREE.ShaderMaterial>(null);
-  const pointer = useRef({ x: 0, y: 0 });
-  /** Written by the scrubbed ScrollTrigger, read on the next frame. */
-  const progress = useRef({ value: reduced ? 1 : 0 });
   /** Own clock: three's is deprecated in r185, and this one stops when the
       render loop does rather than running on through a paused hero. */
   const elapsed = useRef(0);
 
   const paper = useMemo(() => readPaper(), []);
   const geometry = useMemo(() => buildGeometry(columns, rows), [columns, rows]);
-  const height = useMemo(() => latticeHeight(columns, rows), [columns, rows]);
 
   const uniforms = useMemo(
     () => ({
       uProgress: { value: reduced ? 1 : 0 },
+      uDelaminate: { value: 0 },
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
       uSize: { value: POINT_SIZE },
@@ -154,55 +213,21 @@ export default function PointField({
       uAlphaScatter: { value: reduced ? ALPHA_RESOLVED : ALPHA_SCATTER },
       uAlphaResolved: { value: ALPHA_RESOLVED },
       uDepthRange: { value: new THREE.Vector2(0, 1) },
-    }),
-    [paper, reduced],
-  );
-
-  /* --- Scroll. One scrubbed ScrollTrigger, killed on unmount. ------------- */
-
-  useEffect(() => {
-    if (reduced) return;
-    const hero = document.querySelector(".hero");
-    if (!hero) return;
-
-    const tween = gsap.fromTo(
-      progress.current,
-      { value: 0 },
-      {
-        value: 1,
-        ease: "none",
-        scrollTrigger: {
-          trigger: hero,
-          start: "top top",
-          // Not "bottom top". The canvas is inside the hero, so with that end
-          // the cloud leaves the viewport at exactly the rate it resolves and
-          // the lattice is never actually seen. Resolving over the first third
-          // of the hero leaves roughly two thirds of the canvas on screen when
-          // the lattice lands, which is the whole point of the effect.
-          end: "35% top",
-          scrub: 1,
-        },
+      uFocalZ: { value: -12 },
+      uCoc: { value: COC_GAIN },
+      uMaxSize: { value: MAX_POINT_SIZE },
+      uVelocity: { value: 0 },
+      uSmear: { value: smear ? SMEAR : 0 },
+      uPointer: { value: new THREE.Vector3(0, 0, -1000) },
+      uRepelRadius: { value: REPEL_RADIUS },
+      // About one grid cell of displacement, and none at all on a touch
+      // screen, where there is no pointer to repel from.
+      uRepelStrength: {
+        value: repel ? LATTICE_WIDTH / (columns - 1) : 0,
       },
-    );
-
-    return () => {
-      tween.scrollTrigger?.kill();
-      tween.kill();
-    };
-  }, [reduced]);
-
-  /* --- Pointer. Read off the window: the canvas takes no pointer events. -- */
-
-  useEffect(() => {
-    if (reduced) return;
-    const target = pointer.current;
-    const onMove = (event: PointerEvent) => {
-      target.x = (event.clientX / window.innerWidth) * 2 - 1;
-      target.y = -((event.clientY / window.innerHeight) * 2 - 1);
-    };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    return () => window.removeEventListener("pointermove", onMove);
-  }, [reduced]);
+    }),
+    [paper, reduced, smear, repel, columns],
+  );
 
   /* --- Teardown. R3F does not own what it was handed. --------------------- */
 
@@ -216,43 +241,26 @@ export default function PointField({
   useFrame((state, delta) => {
     const material = materialRef.current;
     if (!material) return;
+    const uniforms = material.uniforms;
 
-    const camera = state.camera as THREE.PerspectiveCamera;
-    const halfFov = THREE.MathUtils.degToRad(camera.fov) / 2;
-    const aspect = state.size.width / state.size.height;
-
-    const fitHeight = height / 2 / Math.tan(halfFov);
-    const fitWidth = LATTICE_WIDTH / 2 / (Math.tan(halfFov) * aspect);
-    // On a narrow viewport, fitting the full width would push the camera so far
-    // back the points vanish, so the lattice is allowed to run off the sides.
-    const distance = Math.min(Math.max(fitHeight, fitWidth), fitHeight * 1.5);
-
-    camera.position.z = distance;
-    material.uniforms.uPixelRatio.value = state.gl.getPixelRatio();
-    material.uniforms.uDepthRange.value.set(distance - SCATTER.z / 2, distance + SCATTER.z / 2);
+    // The camera belongs to components/camera-rig.tsx; this reads it.
+    const focus = journey.focusDistance;
+    uniforms.uPixelRatio.value = state.gl.getPixelRatio();
+    uniforms.uFocalZ.value = -focus;
+    uniforms.uDepthRange.value.set(focus - SCATTER.z / 2, focus + SCATTER.z / 2);
+    uniforms.uDelaminate.value = journey.delaminate;
 
     if (reduced) {
-      camera.lookAt(0, 0, 0);
+      uniforms.uProgress.value = 1;
+      uniforms.uVelocity.value = 0;
       return;
     }
 
     elapsed.current += delta;
-    material.uniforms.uProgress.value = progress.current.value;
-    material.uniforms.uTime.value = elapsed.current;
-
-    camera.position.x = THREE.MathUtils.damp(
-      camera.position.x,
-      pointer.current.x * DRIFT,
-      DRIFT_DAMPING,
-      delta,
-    );
-    camera.position.y = THREE.MathUtils.damp(
-      camera.position.y,
-      pointer.current.y * DRIFT,
-      DRIFT_DAMPING,
-      delta,
-    );
-    camera.lookAt(0, 0, 0);
+    uniforms.uTime.value = elapsed.current;
+    uniforms.uProgress.value = journey.resolve;
+    uniforms.uVelocity.value = journey.velocity;
+    uniforms.uPointer.value.copy(journey.pointer);
   });
 
   // Without --paper there is no colour to draw in, and inventing one is worse

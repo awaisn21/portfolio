@@ -16,10 +16,14 @@
   /* --- Opacity levels. The whole tonal range of the site. ----------------- */
   --o-display: 1;
   --o-body: 0.7;
-  --o-label: 0.4;
+  /* 0.6, not the 0.4 this started at: mono labels are small text, and at 0.4
+     they measured 3.2:1 on --ink, under the 4.5:1 AA floor, before the cloud
+     or the grain were in front of them. The hierarchy below --o-body is now
+     carried by size and tracking rather than by tone. */
+  --o-label: 0.6;
   --o-rule: 0.18;
-  /* The rail's own name sits between label and body. */
-  --o-rail-label: 0.45;
+  /* The rail's name is decorative, but it is still text somebody reads. */
+  --o-rail-label: 0.6;
 
   /* Derived inks. Written once here so no component mixes its own. */
   --paper-quiet: color-mix(in srgb, var(--paper) calc(var(--o-body) * 100%), transparent);
@@ -46,6 +50,15 @@
   --rail-bar: 2px;
   /* Scroll progress, 0 to 1. Written by components/rail.tsx. */
   --rail-p: 0;
+
+  /* --- Layers ------------------------------------------------------------- */
+  --z-scene: 0;
+  --z-content: 10;
+  --z-rail: 40;
+  --z-grain: 60;
+
+  /* --- Grain -------------------------------------------------------------- */
+  --grain-opacity: 0.055;
 
   /* --- Motion ------------------------------------------------------------- */
   --dur-swap: 0.2s;
@@ -116,7 +129,7 @@
   position: fixed;
   top: var(--gap-sm);
   left: var(--gap-sm);
-  z-index: 60;
+  z-index: calc(var(--z-grain) + 1);
   padding: var(--gap-sm) var(--gap-md);
   background: var(--ink);
   color: var(--paper);
@@ -143,7 +156,7 @@
   position: fixed;
   inset: 0 0 auto 0;
   height: var(--rail-bar);
-  z-index: 40;
+  z-index: var(--z-rail);
   pointer-events: none;
 }
 
@@ -210,6 +223,37 @@
 }
 
 /* --------------------------------------------------------------------------
+   Layers
+
+   One canvas, fixed, behind everything, alive for the whole visit. The page's
+   own content is real DOM above it. The grain is the topmost layer and is
+   inert to the pointer.
+   -------------------------------------------------------------------------- */
+
+.scene-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scene);
+  pointer-events: none;
+}
+
+.page-content {
+  position: relative;
+  z-index: var(--z-content);
+}
+
+.grain {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-grain);
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: overlay;
+}
+
+/* --------------------------------------------------------------------------
    Page shell
    -------------------------------------------------------------------------- */
 
@@ -235,12 +279,6 @@
   justify-content: flex-end;
   align-items: flex-start;
   padding-block: calc(var(--rail-inset) + var(--gap-md)) var(--gap-md);
-}
-
-.hero-canvas {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
 }
 
 .hero-body {
@@ -324,8 +362,62 @@
 }
 
 /* --------------------------------------------------------------------------
-   Section stubs — Phase 2 fills these. They exist now so the rail has
-   something to track.
+   About — four beats, one per stratum.
+
+   Each beat holds a full viewport so the camera passes exactly one layer per
+   beat. The timecode and the display line cut in; the body eases in behind.
+   -------------------------------------------------------------------------- */
+
+.about {
+  display: flex;
+  flex-direction: column;
+}
+
+.beat {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--gap-sm);
+  max-width: 44ch;
+}
+
+.beat-slug {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-md);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--paper-faint);
+}
+
+.beat-code {
+  color: var(--paper-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.beat-display {
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(1.75rem, 4.4vw, 3.5rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--paper);
+  margin: 0;
+}
+
+.beat-body {
+  font-size: var(--text-lead);
+  line-height: 1.5;
+  color: var(--paper-quiet);
+}
+
+/* --------------------------------------------------------------------------
+   Section stubs — work and contact. Empty until they are built; the camera
+   travels to their stations and finds open space.
    -------------------------------------------------------------------------- */
 
 .section-stub {

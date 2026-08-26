@@ -1,0 +1,290 @@
+"use client";
+
+/**
+ * The camera's journey down the page.
+ *
+ * One scrubbed ScrollTrigger over the whole document writes a single
+ * normalised `progress` (0..1). Everything else in the scene reads from the
+ * `journey` object below rather than owning its own scroll binding, so there
+ * is exactly one place the scroll is measured.
+ *
+ * Lenis and GSAP stay the scroll authority: nothing here drives scroll, and
+ * no content is moved into the canvas. The camera only reads.
+ */
+
+import { useEffect, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import { gsap } from "@/lib/gsap";
+import { heroDistance } from "@/components/point-field";
+
+/* -------------------------------------------------------------------------- */
+/* Shared journey state                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Written here once a frame, read by `components/point-field.tsx`. A plain
+ * object rather than context or props: there is one scene, one camera and one
+ * journey, and a per-frame value has no business causing a React render.
+ */
+export const journey = {
+  /** 0..1 across the whole document. */
+  progress: 0,
+  /** Station 1's own progress: 0 scattered, 1 resolved into the flat lattice. */
+  resolve: 0,
+  /** 0 at the flat lattice, 1 at the four strata. */
+  delaminate: 0,
+  /** Scroll speed, normalised and clamped to -1..1. */
+  velocity: 0,
+  /** Where the pointer lands on the focal plane, in world space. */
+  pointer: new THREE.Vector3(0, 0, -1000),
+  /** Distance in front of the camera that is sharp. */
+  focusDistance: 12,
+};
+
+/* -------------------------------------------------------------------------- */
+/* The stations                                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Where the camera sits at each station, in world z.
+ *
+ * Station 1 is the hero's own fit distance, per viewport, so the hero frames
+ * exactly as it did before the camera could move.
+ *
+ * Stations 2 and 3 are absolute world positions rather than offsets, and they
+ * are the values that put a stratum exactly on the focal plane at each About
+ * beat: the strata sit at z -14 to -26, the focal plane is FOCUS_AHEAD in
+ * front of the camera, and the four beats are evenly spaced down the section.
+ * An offset from a distance that changes with aspect ratio cannot hold that
+ * on every viewport. See docs/decisions.md.
+ */
+const STATION_Z = [Number.NaN, -7, -23, -59];
+
+/** The sections the stations belong to, in document order. */
+const STATION_IDS = ["intro", "about", "work", "contact"];
+
+/**
+ * Where in the hero's own scroll the camera leaves station 1. It is the point
+ * the point field finishes resolving, so the lattice is whole for a moment
+ * before it starts to come apart.
+ */
+const DEPART = 0.35;
+
+/** How hard the camera chases the target. Lower trails more. */
+const DOLLY_DAMPING = 3.2;
+
+/** How far the camera leans toward the pointer. A few degrees at this depth. */
+const DRIFT = 0.55;
+const DRIFT_DAMPING = 1.8;
+
+/** What the focal plane locks onto once the strata exist. */
+const FOCUS_AHEAD = 5;
+
+/** Scroll speed, in px/s, that saturates the smear. */
+const VELOCITY_FULL = 3000;
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+export default function CameraRig({
+  columns,
+  rows,
+  reduced,
+  drift,
+}: {
+  columns: number;
+  rows: number;
+  reduced: boolean;
+  drift: boolean;
+}) {
+  /** Written by the scrubbed ScrollTrigger, read on the next frame. */
+  const scrolled = useRef({ value: 0 });
+  const pointer = useRef({ x: 0, y: 0 });
+  /** Each station's position on the 0..1 journey, measured from the document. */
+  const anchors = useRef([0, 0.25, 0.6, 1]);
+  const velocityOf = useRef<() => number>(() => 0);
+
+  /* --- The one scroll binding ------------------------------------------- */
+
+  useEffect(() => {
+    const measure = () => {
+      const max =
+        document.documentElement.scrollHeight - window.innerHeight;
+      if (max <= 0) return;
+      anchors.current = STATION_IDS.map((id) => {
+        const element = document.getElementById(id);
+        if (!element) return 0;
+        const top = element.getBoundingClientRect().top + window.scrollY;
+        return clamp01(top / max);
+      });
+    };
+
+    measure();
+
+    if (reduced) {
+      // No camera travel under reduced motion, so no scroll binding either.
+      // The station is picked from the scroll position in the frame loop.
+      return;
+    }
+
+    const tween = gsap.fromTo(
+      scrolled.current,
+      { value: 0 },
+      {
+        value: 1,
+        ease: "none",
+        scrollTrigger: {
+          start: 0,
+          end: "max",
+          scrub: 1,
+          onRefresh: measure,
+        },
+      },
+    );
+
+    const trigger = tween.scrollTrigger;
+    velocityOf.current = () => trigger?.getVelocity() ?? 0;
+
+    return () => {
+      velocityOf.current = () => 0;
+      trigger?.kill();
+      tween.kill();
+    };
+  }, [reduced]);
+
+  /* --- Pointer ----------------------------------------------------------- */
+
+  useEffect(() => {
+    if (reduced) return;
+    const target = pointer.current;
+    const onMove = (event: PointerEvent) => {
+      target.x = (event.clientX / window.innerWidth) * 2 - 1;
+      target.y = -((event.clientY / window.innerHeight) * 2 - 1);
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onMove);
+  }, [reduced]);
+
+  /* --- Frame ------------------------------------------------------------- */
+
+  useFrame((state, delta) => {
+    const camera = state.camera as THREE.PerspectiveCamera;
+    const base = heroDistance(
+      columns,
+      rows,
+      state.size.width / state.size.height,
+      camera.fov,
+    );
+    const stations = [base, ...STATION_Z.slice(1)];
+    const marks = anchors.current;
+
+    if (reduced) {
+      // Each station renders its resolved state when scrolled to: the camera
+      // steps between fixed positions rather than travelling between them.
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const here = max > 0 ? clamp01(window.scrollY / max) : 0;
+      let station = 0;
+      for (let i = 1; i < marks.length; i += 1) {
+        if (here >= marks[i] - 1e-4) station = i;
+      }
+      journey.progress = here;
+      journey.resolve = 1;
+      journey.delaminate = station === 0 ? 0 : 1;
+      journey.velocity = 0;
+      journey.pointer.set(0, 0, -1000);
+      camera.position.set(0, 0, stations[station]);
+      journey.focusDistance =
+        station === 0 ? stations[0] : FOCUS_AHEAD + 4;
+      camera.lookAt(0, 0, camera.position.z - base);
+      return;
+    }
+
+    const progress = scrolled.current.value;
+    journey.progress = progress;
+
+    // The hero holds station 1 until the field has resolved, then leaves for
+    // station 2 while the lattice comes apart. One ramp drives both.
+    const heroSpan = Math.max(1e-6, marks[1] - marks[0]);
+    const heroFraction = clamp01((progress - marks[0]) / heroSpan);
+    const depart = clamp01((heroFraction - DEPART) / (1 - DEPART));
+    journey.resolve = clamp01(heroFraction / DEPART);
+    journey.delaminate = depart;
+
+    // Where the camera wants to be: piecewise between the four stations.
+    let target = stations[stations.length - 1];
+    if (progress <= marks[1]) {
+      target = THREE.MathUtils.lerp(stations[0], stations[1], depart);
+    } else {
+      for (let i = 1; i < stations.length - 1; i += 1) {
+        if (progress <= marks[i + 1]) {
+          const span = Math.max(1e-6, marks[i + 1] - marks[i]);
+          target = THREE.MathUtils.lerp(
+            stations[i],
+            stations[i + 1],
+            clamp01((progress - marks[i]) / span),
+          );
+          break;
+        }
+      }
+    }
+
+    // Damped follow, not a hard bind: fast scrolling trails and settles.
+    camera.position.z = THREE.MathUtils.damp(
+      camera.position.z,
+      target,
+      DOLLY_DAMPING,
+      delta,
+    );
+
+    if (drift) {
+      camera.position.x = THREE.MathUtils.damp(
+        camera.position.x,
+        pointer.current.x * DRIFT,
+        DRIFT_DAMPING,
+        delta,
+      );
+      camera.position.y = THREE.MathUtils.damp(
+        camera.position.y,
+        pointer.current.y * DRIFT,
+        DRIFT_DAMPING,
+        delta,
+      );
+    }
+
+    camera.lookAt(0, 0, camera.position.z - base);
+
+    journey.velocity = THREE.MathUtils.clamp(
+      velocityOf.current() / VELOCITY_FULL,
+      -1,
+      1,
+    );
+
+    // The focal plane sits on the lattice while it is flat, and a fixed step
+    // ahead of the camera once the strata exist, so whatever station you are
+    // at is sharp and the rest falls off.
+    const focusWorldZ = THREE.MathUtils.lerp(
+      0,
+      camera.position.z - FOCUS_AHEAD,
+      journey.delaminate,
+    );
+    journey.focusDistance = Math.max(1, camera.position.z - focusWorldZ);
+
+    // The pointer, unprojected onto that focal plane.
+    if (drift) {
+      const ray = new THREE.Vector3(
+        pointer.current.x,
+        pointer.current.y,
+        0.5,
+      ).unproject(camera);
+      ray.sub(camera.position);
+      if (Math.abs(ray.z) > 1e-4) {
+        const t = (focusWorldZ - camera.position.z) / ray.z;
+        journey.pointer.copy(camera.position).addScaledVector(ray, t);
+      }
+    }
+  });
+
+  return null;
+}

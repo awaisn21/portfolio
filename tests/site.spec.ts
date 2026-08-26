@@ -202,31 +202,80 @@ test('the hero carries the name, the eyebrow and the one line', async ({ page })
   expect(box!.height).toBeGreaterThanOrEqual(viewport.height - 1);
 });
 
-test('the WebGL stage sits behind the type and takes no pointer events', async ({ page }) => {
+test('one scene canvas, fixed behind the page and inert to the pointer', async ({ page }) => {
   await page.goto('/');
-  const stage = page.locator('#hero-canvas');
+  const stage = page.locator('.scene-canvas');
   await expect(stage).toHaveCount(1);
   await expect(stage).toHaveAttribute('aria-hidden', 'true');
 
   const style = await stage.evaluate((el) => {
     const s = getComputedStyle(el);
-    return { position: s.position, zIndex: s.zIndex };
+    const box = el.getBoundingClientRect();
+    return {
+      position: s.position,
+      zIndex: Number(s.zIndex),
+      pointerEvents: s.pointerEvents,
+      top: box.top,
+      left: box.left,
+    };
   });
-  expect(style.position).toBe('absolute');
-  expect(style.zIndex).toBe('0');
+  expect(style.position).toBe('fixed');
+  expect(style.zIndex).toBe(0);
+  expect(style.pointerEvents).toBe('none');
+  expect(style.top).toBe(0);
+  expect(style.left).toBe(0);
 
-  // The type must paint above the cloud, never the other way round.
-  const bodyZ = await page
-    .locator('.hero-body')
+  // The page's own content paints above it, and is real DOM.
+  const contentZ = await page
+    .locator('.page-content')
     .evaluate((el) => Number(getComputedStyle(el).zIndex));
-  expect(bodyZ).toBeGreaterThan(Number(style.zIndex));
+  expect(contentZ).toBeGreaterThan(style.zIndex);
+});
 
-  // Nothing in the stage may swallow a click meant for the page.
-  const blocking = await page.evaluate(() => {
-    const el = document.querySelector('#hero-canvas canvas');
-    return el ? getComputedStyle(el).pointerEvents !== 'none' : false;
+test('the canvas survives the whole journey rather than remounting', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const supported = await page.evaluate(() => {
+    try {
+      const probe = document.createElement('canvas');
+      return Boolean(probe.getContext('webgl2') ?? probe.getContext('webgl'));
+    } catch {
+      return false;
+    }
   });
-  expect(blocking).toBe(false);
+  test.skip(!supported, 'this browser has no WebGL');
+
+  // Stamp the live canvas, scroll the length of the document, and check the
+  // same element is still there. A remount would lose the stamp.
+  await page.evaluate(() => {
+    const canvas = document.querySelector('.scene-canvas canvas') as HTMLCanvasElement;
+    canvas.dataset.stamp = 'one-canvas';
+  });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.scene-canvas canvas')).toHaveCount(1);
+  await expect(page.locator('.scene-canvas canvas')).toHaveAttribute('data-stamp', 'one-canvas');
+});
+
+test('the grain overlay is monochrome, on top and inert', async ({ page }) => {
+  await page.goto('/');
+  const grain = page.locator('canvas.grain');
+  await expect(grain).toHaveCount(1);
+  await expect(grain).toHaveAttribute('aria-hidden', 'true');
+  const style = await grain.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      position: s.position,
+      zIndex: Number(s.zIndex),
+      pointerEvents: s.pointerEvents,
+      opacity: Number(s.opacity),
+      blend: s.mixBlendMode,
+    };
+  });
+  expect(style.position).toBe('fixed');
+  expect(style.zIndex).toBe(60);
+  expect(style.pointerEvents).toBe('none');
+  expect(style.blend).toBe('overlay');
+  expect(style.opacity).toBeLessThanOrEqual(0.06);
 });
 
 test('the point cloud renders, and only in the two colours', async ({ page }) => {
@@ -241,7 +290,7 @@ test('the point cloud renders, and only in the two colours', async ({ page }) =>
   });
   test.skip(!supported, 'this browser has no WebGL');
 
-  await expect(page.locator('#hero-canvas canvas')).toHaveCount(1);
+  await expect(page.locator('.scene-canvas canvas')).toHaveCount(1);
   await page.waitForTimeout(1500);
 
   // Screenshot the hero and check every pixel lies on the line between --ink
@@ -358,6 +407,53 @@ test('the rail fills as the page scrolls', async ({ page }) => {
     { timeout: 5_000 },
   );
   expect(await progress()).toBeGreaterThan(0.9);
+});
+
+test('the four About beats carry their copy exactly', async ({ page }) => {
+  await page.goto('/');
+  const about = page.locator('section#about');
+  await expect(about).toHaveCount(1);
+  await expect(about).toHaveAttribute('aria-label', 'About');
+  await expect(about.locator('.beat')).toHaveCount(4);
+
+  const beats = [
+    ['00:00:00:00', 'THE ITCH', 'Enrollment ran on Facebook posts.'],
+    ['00:14:22:03', 'LUMSIGHT', 'So I built the thing myself.'],
+    ['00:31:08:19', 'INNOWI', 'Then a company paid me to.'],
+    ['00:47:55:00', 'NOW', "I'm in the middle of the next one."],
+  ];
+
+  for (const [index, [code, name, display]] of beats.entries()) {
+    const beat = about.locator('.beat').nth(index);
+    // textContent, not innerText: the copy has to be in the DOM for a crawler
+    // and a screen reader whether or not it has been scrolled into view yet.
+    expect(await beat.locator('.beat-code').textContent()).toBe(code);
+    expect(await beat.locator('.beat-name').textContent()).toBe(name);
+    expect(await beat.locator('.beat-display').textContent()).toBe(display);
+    expect((await beat.locator('.beat-body').textContent())!.length).toBeGreaterThan(80);
+  }
+
+  // Nothing is hidden from assistive tech while it waits to be scrolled to.
+  const hidden = await page.$$eval('#about .beat *', (els) =>
+    els.filter((el) => getComputedStyle(el).visibility === 'hidden').length,
+  );
+  expect(hidden, 'a beat is visibility: hidden before it is scrolled to').toBe(0);
+
+  // Timecodes are mono, and the whole section is real DOM a crawler can read.
+  const mono = await about
+    .locator('.beat-code')
+    .first()
+    .evaluate((el) => getComputedStyle(el).fontFamily.toLowerCase());
+  expect(mono).toContain('mono');
+});
+
+test('each beat holds a viewport, so the camera passes one stratum per beat', async ({ page }) => {
+  await page.goto('/');
+  const viewport = page.viewportSize()!;
+  for (const beat of await page.locator('.beat').all()) {
+    const box = await beat.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(viewport.height - 1);
+  }
 });
 
 /* -------------------------------------------------------------------------- */
@@ -487,6 +583,178 @@ test('no font size is a fixed pixel value in the stylesheet', async ({ page }) =
   expect(fixed, `fixed px font sizes:\n${fixed.join('\n')}`).toHaveLength(0);
 });
 
+/**
+ * Every visible piece of text, measured against what is actually painted
+ * behind it — the cloud and the grain included, not the flat token colour.
+ *
+ * The background is read from a second screenshot with the glyphs made
+ * transparent, so the layout is identical and only the text is gone. The text
+ * colour is then composited over the 90th percentile background luminance in
+ * its own box: bright enough to be the hard case a reader actually meets, and
+ * not so extreme that one stray point behind one stroke decides the verdict.
+ */
+async function worstContrast(page: Page): Promise<{ label: string; ratio: number }[]> {
+  const boxes = await page.$$eval('.page-content *', (els) =>
+    els
+      .filter((el) => {
+        const style = getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') return false;
+        if (Number(style.opacity) < 0.99) return false;
+        if (el.closest('[aria-hidden="true"]')) return false;
+        // Only elements holding their own text, not wrappers.
+        const own = Array.from(el.childNodes).some(
+          (n) => n.nodeType === 3 && (n.textContent ?? '').trim().length > 0,
+        );
+        if (!own) return false;
+        const box = el.getBoundingClientRect();
+        return (
+          box.width > 0 &&
+          box.height > 0 &&
+          box.bottom > 0 &&
+          box.top < window.innerHeight
+        );
+      })
+      .map((el) => {
+        const style = getComputedStyle(el);
+        const box = el.getBoundingClientRect();
+        const size = parseFloat(style.fontSize);
+        const weight = Number(style.fontWeight) || 400;
+        return {
+          label: `${el.tagName.toLowerCase()}.${el.className || '(no class)'}`,
+          color: style.color,
+          size,
+          // WCAG "large text": 24px, or 18.66px at 700+.
+          large: size >= 24 || (size >= 18.66 && weight >= 700),
+          rect: {
+            x: Math.max(0, Math.round(box.left)),
+            y: Math.max(0, Math.round(box.top)),
+            width: Math.round(Math.min(box.width, window.innerWidth - box.left)),
+            height: Math.round(Math.min(box.height, window.innerHeight - box.top)),
+          },
+        };
+      })
+      .filter((entry) => entry.rect.width > 2 && entry.rect.height > 2),
+  );
+
+  // Hide the glyphs, keep everything else exactly where it is.
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.id = 'hide-glyphs';
+    style.textContent =
+      '.page-content, .page-content * { color: transparent !important; }';
+    document.head.append(style);
+  });
+  await page.waitForTimeout(300);
+  const background = (await page.screenshot()).toString('base64');
+  await page.evaluate(() => document.getElementById('hide-glyphs')?.remove());
+
+  return page.evaluate(
+    async ([b64, entries]) => {
+      const image = new Image();
+      await new Promise((res, rej) => {
+        image.onload = res;
+        image.onerror = rej;
+        image.src = `data:image/png;base64,${b64 as string}`;
+      });
+      const c = document.createElement('canvas');
+      c.width = image.width;
+      c.height = image.height;
+      const g = c.getContext('2d')!;
+      g.drawImage(image, 0, 0);
+      const scale = image.width / window.innerWidth;
+
+      const channel = (v: number) => {
+        const x = v / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      };
+      const lum = (r: number, gg: number, b: number) =>
+        0.2126 * channel(r) + 0.7152 * channel(gg) + 0.0722 * channel(b);
+      const parse = (value: string) => {
+        const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(value);
+        if (m) {
+          return {
+            rgb: [Number(m[1]), Number(m[2]), Number(m[3])],
+            a: m[4] === undefined ? 1 : Number(m[4]),
+          };
+        }
+        const c2 = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?:\s*\/\s*([\d.]+))?\)/.exec(value);
+        if (c2) {
+          return {
+            rgb: [Number(c2[1]) * 255, Number(c2[2]) * 255, Number(c2[3]) * 255],
+            a: c2[4] === undefined ? 1 : Number(c2[4]),
+          };
+        }
+        return null;
+      };
+
+      const out: { label: string; ratio: number }[] = [];
+      for (const entry of entries as typeof entries) {
+        const colour = parse(entry.color);
+        if (!colour) continue;
+        const { data } = g.getImageData(
+          Math.round(entry.rect.x * scale),
+          Math.round(entry.rect.y * scale),
+          Math.max(1, Math.round(entry.rect.width * scale)),
+          Math.max(1, Math.round(entry.rect.height * scale)),
+        );
+        // The 90th percentile background pixel under the text.
+        const pixels: { l: number; rgb: number[] }[] = [];
+        for (let i = 0; i < data.length; i += 4) {
+          pixels.push({
+            l: lum(data[i], data[i + 1], data[i + 2]),
+            rgb: [data[i], data[i + 1], data[i + 2]],
+          });
+        }
+        pixels.sort((a, b) => a.l - b.l);
+        const pick = pixels[Math.floor(pixels.length * 0.9)];
+        const worst = pick.rgb;
+        const worstL = pick.l;
+        // Composite the text colour over that background.
+        const text = colour.rgb.map((v, i) => v * colour.a + worst[i] * (1 - colour.a));
+        const textL = lum(text[0], text[1], text[2]);
+        const ratio =
+          (Math.max(textL, worstL) + 0.05) / (Math.min(textL, worstL) + 0.05);
+        const floor = entry.large ? 3 : 4.5;
+        out.push({ label: `${entry.label} (needs ${floor})`, ratio: Number(ratio.toFixed(2)) });
+      }
+      return out;
+    },
+    [background, boxes] as const,
+  );
+}
+
+test('every text element clears AA with the cloud and the grain active', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(2000);
+
+  const stops: { name: string; y: number }[] = [
+    { name: 'hero', y: 0 },
+    { name: 'about beat 1', y: 0 },
+    { name: 'about beat 3', y: 0 },
+  ];
+  const geometry = await page.evaluate(() => {
+    const about = document.getElementById('about')!;
+    const top = about.getBoundingClientRect().top + window.scrollY;
+    const beat = about.querySelector('.beat')!.getBoundingClientRect().height;
+    return { top, beat };
+  });
+  stops[1].y = geometry.top + geometry.beat * 0.5;
+  stops[2].y = geometry.top + geometry.beat * 2.5;
+
+  const failures: string[] = [];
+  for (const stop of stops) {
+    await page.evaluate((y) => window.scrollTo(0, y), stop.y);
+    await page.waitForTimeout(2200);
+    for (const result of await worstContrast(page)) {
+      const floor = Number(/needs ([\d.]+)/.exec(result.label)![1]);
+      if (result.ratio < floor) {
+        failures.push(`${stop.name}: ${result.label} measured ${result.ratio}`);
+      }
+    }
+  }
+  expect(failures, `below AA:\n${failures.join('\n')}`).toHaveLength(0);
+});
+
 /* -------------------------------------------------------------------------- */
 /* Reduced motion                                                             */
 /* -------------------------------------------------------------------------- */
@@ -519,8 +787,14 @@ test('under reduced motion nothing animates and everything is in its final state
     await expect(page.locator('h1')).toBeVisible();
 
     // The cloud, if it rendered at all, is there and resolved rather than blank.
-    const stage = page.locator('#hero-canvas');
-    await expect(stage).toHaveCount(1);
+    await expect(page.locator('.scene-canvas')).toHaveCount(1);
+
+    // All four About beats are readable without any scroll animation.
+    await expect(page.locator('.beat')).toHaveCount(4);
+    for (const beat of await page.locator('.beat-display').all()) {
+      await expect(beat).toBeVisible();
+      expect(await beat.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1);
+    }
 
     expect(errors, `page errors:\n${errors.join('\n')}`).toHaveLength(0);
   }

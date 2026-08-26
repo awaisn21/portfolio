@@ -31,12 +31,20 @@ Every other tone is an opacity of `--paper`, and there are four of them:
 | --- | --- | --- |
 | `--o-display` | `1.0` | The name. Nothing else earns full strength. |
 | `--o-body` | `0.7` | Body copy, the lit part of the rail, the index numbers. |
-| `--o-label` | `0.4` | Mono labels, the eyebrow, the index names. |
+| `--o-label` | `0.6` | Mono labels, the eyebrow, the index names, the beat slugs. |
 | `--o-rule` | `0.18` | The rail's unlit track, the skip link's border. |
-| `--o-rail-label` | `0.45` | The rail's own section name, the one tone between label and body. |
+| `--o-rail-label` | `0.6` | The rail's own section name. |
 
 The mixes are written once, in `app/globals.css`, as `--paper-quiet` (0.7),
-`--paper-faint` (0.4) and `--paper-rule` (0.18). No component mixes its own.
+`--paper-faint` (0.6) and `--paper-rule` (0.18). No component mixes its own.
+
+`--o-label` was 0.4 through Phase 1 and 2. Measured, that put every mono label
+at 3.2:1 on bare `--ink`, under the 4.5:1 AA floor for text that size, before
+the cloud or the grain were in front of it. It is 0.6 now, and the hierarchy
+below `--o-body` is carried by size and tracking rather than by tone.
+`tests/site.spec.ts` measures every visible text element against what is
+actually painted behind it, cloud and grain included, rather than trusting the
+token.
 
 Radius: **zero, everywhere.** The `--radius-*` namespace is removed from the
 Tailwind theme so there are no `rounded-*` utilities to reach for, and a base
@@ -88,6 +96,13 @@ sits under the rail.
 
 ## Layout
 
+**One canvas, one page, four stations.** The scene is a single fixed canvas at
+z-index 0, mounted once in `app/page.tsx` and alive for the entire visit; the
+page's own content sits above it at z-index 10 and stays real DOM. Nothing is
+drawn into WebGL that a screen reader or a crawler needs to read. Lenis and
+GSAP remain the scroll authority: the camera reads a scrubbed ScrollTrigger and
+never drives scroll, and there is no `ScrollControls` anywhere.
+
 One page, one column, read top to bottom. A 60px rail is pinned to the left
 edge for the whole document; under 768px it collapses to a 2px bar across the
 top and the page runs full width. The hero is a full `100svh` of empty room
@@ -97,9 +112,12 @@ bottom-right corner carries a mono index of the three sections below, hidden
 under 768px where there is no room for it. Behind the type sits `#hero-canvas`,
 an absolutely-positioned stage at z-index 0 holding the point field.
 
-Below the hero, Phase 1 leaves three empty full-viewport sections — `about`,
-`work`, `contact` — each with an `aria-label`, so the document outline and the
-rail's tracking are settled before Phase 2 fills them.
+Below the hero, **About** is four beats, each holding a full viewport so the
+camera passes exactly one stratum per beat: a mono timecode and name, a display
+line, and a paragraph of body copy. `work` and `contact` are still empty
+full-viewport sections with an `aria-label`. The camera travels to their
+stations and finds open space, which is the intended state until they are
+built.
 
 The page's only real navigation is a skip link, which is the first focusable
 element and is off-screen until it takes focus. The rail is `aria-hidden`.
@@ -204,19 +222,66 @@ Boldness is spent in exactly one place: the name and the rail that answers it.
 
 ---
 
+## The camera
+
+`components/camera-rig.tsx`. One scrubbed ScrollTrigger over the whole document
+(`start: 0`, `end: 'max'`) writes a single normalised `journey.progress`, and
+everything else in the scene reads from it. The camera dollies along -z between
+four stations, damped rather than hard bound, so fast scrolling trails and
+settles.
+
+| Station | Section | Camera z |
+| --- | --- | --- |
+| 1 | Hero | the hero's own fit distance, per viewport |
+| 2 | About | -7 |
+| 3 | Work | -23 |
+| 4 | Contact | -59 |
+
+Station 1 holds until the point field has resolved (35% of the hero's scroll),
+then the camera leaves for station 2 as the lattice delaminates: one ramp
+drives both. Stations 2 and 3 are the values that put a stratum exactly on the
+focal plane at each of the four About beats — see `docs/decisions.md` for why
+they are absolute positions rather than offsets. The pointer drift from Phase 2
+is unchanged and is off under 768px.
+
+---
+
 ## The point field
 
-One `THREE.Points`, `components/point-field.tsx`, shaders in `shaders/`.
+One `THREE.Points`, `components/point-field.tsx`, shaders in `shaders/`. The
+same 24,000 points carry every state; nothing is ever destroyed or recreated.
 
 - **Geometry.** `aScatter` (random in a 14 x 8 x 6 box), `aLattice` (the regular
-  grid), `aDelay` and `aSeed` (both 0..1 random). `position` and `aScatter` are
-  the same buffer under two names.
+  grid), `aStrata` (the delaminated state), `aDelay` and `aSeed` (both 0..1
+  random). `position` and `aScatter` are the same buffer under two names.
+- **Strata.** At station 2 the flat lattice separates into four horizontal
+  layers at z -14, -18, -22 and -26, each keeping its own xy. A point's layer
+  comes from its place in the grid as a 2x2 interleave, not four contiguous
+  blocks, so every layer spans the full extent at double spacing and reads as a
+  coherent grid rather than a quarter of one. The camera flies down between
+  them.
 - **Vertex.** `d` is the point's own progress, offset by `aDelay` so points do
-  not arrive together, eased with a smoothstep; position is `mix(aScatter,
-  aLattice, d)`. A drift of amplitude `0.09` keeps the scatter alive before any
+  not arrive together, eased with a smoothstep. The two morphs chain:
+  `base = mix(aScatter, aLattice, d)` then `pos = mix(base, aStrata,
+  uDelaminate)`. A drift of amplitude `0.09` keeps the scatter alive before any
   scroll and falls to zero as `d` reaches 1. `gl_PointSize` divides by
   `-mvPosition.z` and multiplies by the device pixel ratio, so a point is the
   same size in CSS pixels on a 1x and a 2x screen.
+- **Focus pull.** `coc = smoothstep(0, 3, abs(mvPosition.z - uFocalZ))`. An out
+  of focus point is drawn larger (`* 1 + coc * 2.2`, capped at 10 CSS px so a
+  point the camera passes within a unit of does not cover a quarter of the
+  screen), its edge smoothstep widens so it is a soft disc rather than a large
+  hard dot, and its alpha drops. Nothing gets brighter. `uFocalZ` sits on the
+  lattice while it is flat and five units in front of the camera once the
+  strata exist, so whatever station you are at is sharp.
+- **Motion blur.** Scroll velocity, normalised and clamped, spreads the field
+  along the travel axis; the focus pull turns that spread into softness. Fast
+  scroll blurs, still scroll is sharp, and there is no second render pass. Off
+  under 768px.
+- **Pointer repulsion.** The pointer is unprojected onto the focal plane and
+  pushes points aside inside a 1.6 unit radius by at most one grid cell, and
+  only near the depth it is pointing at, so it disturbs one layer rather than
+  all four. Off under 768px.
 - **Fragment.** A round point via `smoothstep` on the distance from
   `gl_PointCoord`'s centre. Colour is `--paper`, read from this stylesheet at
   runtime rather than written into the shader. Alpha runs 0.30 scattered to
@@ -224,15 +289,32 @@ One `THREE.Points`, `components/point-field.tsx`, shaders in `shaders/`.
   Normal blending, `depthWrite: false`. No additive blending, no bloom, no
   postprocessing: glow is banned, and a second bold element would be wrong.
 - **Budget.** `dpr [1, 2]`, `antialias: false`, `powerPreference:
-  'high-performance'`. Under 768px: 9,000 points and `dpr` capped at 1.5. The
-  render loop stops when the hero leaves the viewport and the geometry is
-  disposed on unmount.
-- **Reduced motion.** The lattice renders resolved, once, and the loop stops.
-  No scatter, no drift, no scroll binding, and never a blank canvas.
-- **Contrast.** Measured over the resolved lattice at 1440: the h1 is 13.6:1
-  (15.5:1 on bare ink) and the lead line 6.8:1 (7.8:1). The cloud is not
-  allowed to cost the h1 its contrast; if it ever does, the answer is lower
-  alpha, never a scrim.
+  'high-performance'`. Under 768px: 9,000 points, `dpr` capped at 1.5, and no
+  drift, smear or repulsion. Delamination still happens. Measured at 1440 and
+  dpr 2, scrubbing the hero through all four About beats: 60.1 fps mean,
+  16.7ms median frame, 18.4ms at the 95th percentile, 28.4ms worst.
+- **Reduced motion.** No camera travel: the camera steps between fixed station
+  positions rather than travelling between them, the scene is redrawn only when
+  the reader reaches a different station, and each station renders its resolved
+  state. No Lenis, no scatter, no drift, no smear, and never a blank canvas.
+- **Contrast.** `tests/site.spec.ts` measures every visible text element against
+  a screenshot of what is actually painted behind it, with the cloud and the
+  grain both active, at the hero and at two About beats. Everything clears AA
+  (4.5:1, or 3:1 for large text). The cloud is not allowed to cost the type its
+  contrast; if it ever does, the answer is lower alpha, never a scrim.
+
+---
+
+## Grain
+
+`components/grain.tsx`. A 128x128 monochrome noise tile, regenerated at roughly
+12fps and repeated across a fixed full-viewport canvas at z-index 60, inert to
+the pointer. `mix-blend-mode: overlay` at `opacity: 0.055`.
+
+Every pixel is equal across r, g and b, so it moves luminance and never hue:
+the two-colour rule survives it, which the palette test checks by sampling the
+rendered page rather than the stylesheet. Under reduced motion it paints one
+static frame. The interval is cleared on unmount.
 
 ---
 
