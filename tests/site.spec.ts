@@ -276,6 +276,23 @@ test('the grain overlay is monochrome, on top and inert', async ({ page }) => {
   expect(style.pointerEvents).toBe('none');
   expect(style.blend).toBe('overlay');
   expect(style.opacity).toBeLessThanOrEqual(0.06);
+
+  // Monochrome by measurement, not by convention: every pixel it paints has to
+  // be equal across r, g and b, so it can only move luminance, never hue.
+  const coloured = await grain.evaluate((el) => {
+    const canvas = el as HTMLCanvasElement;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return -1;
+    const width = Math.min(256, canvas.width);
+    const height = Math.min(256, canvas.height);
+    const { data } = context.getImageData(0, 0, width, height);
+    let bad = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] !== data[i + 1] || data[i + 1] !== data[i + 2]) bad += 1;
+    }
+    return bad;
+  });
+  expect(coloured, 'the grain is not monochrome').toBe(0);
 });
 
 test('the point cloud renders, and only in the two colours', async ({ page }) => {
@@ -292,6 +309,18 @@ test('the point cloud renders, and only in the two colours', async ({ page }) =>
 
   await expect(page.locator('.scene-canvas canvas')).toHaveCount(1);
   await page.waitForTimeout(1500);
+
+  // The grain is hidden for this measurement, and checked separately for being
+  // monochrome. `mix-blend-mode: overlay` moves a pixel a few units off the
+  // ink/paper line by design, which is luminance noise rather than a colour;
+  // mixing that in here would only blunt the thing this test is for.
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.id = 'hide-grain';
+    style.textContent = '.grain { display: none !important; }';
+    document.head.append(style);
+  });
+  await page.waitForTimeout(200);
 
   // Screenshot the hero and check every pixel lies on the line between --ink
   // and --paper. A third colour, or a gradient into one, shows up here.
@@ -328,6 +357,136 @@ test('the point cloud renders, and only in the two colours', async ({ page }) =>
   // Four units out of 255 of slack, for PNG rounding and glyph antialiasing.
   // A third colour, or any gradient into one, misses the line by far more.
   expect(offPalette, 'a pixel in the hero is off the ink/paper line').toBeLessThanOrEqual(4);
+});
+
+test('colour lives only in the project planes, and nowhere else', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const supported = await page.evaluate(() => {
+    try {
+      const probe = document.createElement('canvas');
+      return Boolean(probe.getContext('webgl2') ?? probe.getContext('webgl'));
+    } catch {
+      return false;
+    }
+  });
+  test.skip(!supported, 'this browser has no WebGL');
+  const viewport = page.viewportSize()!;
+  test.skip(viewport.width < 768, 'under 768px there is no ring');
+
+  // Into the work section, where the plates are the subject.
+  const target = await page.evaluate(() => {
+    const section = document.getElementById('work')!;
+    return section.getBoundingClientRect().top + window.scrollY + window.innerHeight * 0.6;
+  });
+  for (let i = 0; i < 400; i += 1) {
+    const y = await page.evaluate(() => window.scrollY);
+    if (Math.abs(target - y) <= 12) break;
+    await page.mouse.wheel(0, Math.sign(target - y) * Math.min(240, Math.abs(target - y)));
+    await page.waitForTimeout(10);
+  }
+  await page.waitForTimeout(2600);
+
+  // Where the planes actually land, published by components/work-ring.tsx from
+  // the projected corners of the meshes. The exemption is bounded to this and
+  // nothing else.
+  const ring = await page.evaluate(() => {
+    const value = document.querySelector('.scene-canvas')?.getAttribute('data-ring');
+    if (!value) return null;
+    const [x, y, width, height] = value.split(',').map(Number);
+    return { x, y, width, height };
+  });
+  expect(ring, 'the ring published no screen footprint').not.toBeNull();
+
+  // The exemption may not quietly grow to cover the page.
+  const share = (ring!.width * ring!.height) / (viewport.width * viewport.height);
+  expect(share, 'the ring exemption covers too much of the viewport').toBeLessThan(0.75);
+
+  // The grain is hidden here for the same reason as in the hero test: it is
+  // luminance noise, and it is measured on its own elsewhere.
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.id = 'hide-grain';
+    style.textContent = '.grain { display: none !important; }';
+    document.head.append(style);
+  });
+  await page.waitForTimeout(200);
+  const shot = (await page.screenshot()).toString('base64');
+  await page.evaluate(() => document.getElementById('hide-grain')?.remove());
+
+  const result = await page.evaluate(
+    async ([b64, box]) => {
+      const image = new Image();
+      await new Promise((res, rej) => {
+        image.onload = res;
+        image.onerror = rej;
+        image.src = `data:image/png;base64,${b64 as string}`;
+      });
+      const c = document.createElement('canvas');
+      c.width = image.width;
+      c.height = image.height;
+      const g = c.getContext('2d')!;
+      g.drawImage(image, 0, 0);
+      const { data } = g.getImageData(0, 0, c.width, c.height);
+      const scale = image.width / window.innerWidth;
+
+      const rect = box as { x: number; y: number; width: number; height: number };
+      // A pixel of margin, so plane edge antialiasing is not counted twice.
+      const left = Math.floor(rect.x * scale) - 2;
+      const top = Math.floor(rect.y * scale) - 2;
+      const right = Math.ceil((rect.x + rect.width) * scale) + 2;
+      const bottom = Math.ceil((rect.y + rect.height) * scale) + 2;
+
+      const ink = [11, 11, 11];
+      const paper = [232, 228, 220];
+      const deviation = (i: number) => {
+        const px = [data[i], data[i + 1], data[i + 2]];
+        const t = (px[0] - ink[0]) / (paper[0] - ink[0]);
+        let off = 0;
+        for (let ch = 0; ch < 3; ch += 1) {
+          off = Math.max(off, Math.abs(px[ch] - (ink[ch] + t * (paper[ch] - ink[ch]))));
+        }
+        return off;
+      };
+
+      const outside: number[] = [];
+      let insideColoured = 0;
+      for (let y = 0; y < c.height; y += 1) {
+        for (let x = 0; x < c.width; x += 1) {
+          const i = (y * c.width + x) * 4;
+          const within = x >= left && x < right && y >= top && y < bottom;
+          if (within) {
+            if (deviation(i) > 12) insideColoured += 1;
+          } else {
+            outside.push(deviation(i));
+          }
+        }
+      }
+      outside.sort((a, b) => a - b);
+      return {
+        outsideP999: outside[Math.floor(outside.length * 0.999)],
+        outsideMax: outside[outside.length - 1],
+        insideColoured,
+      };
+    },
+    [shot, ring!] as const,
+  );
+
+  // Everything outside the planes still sits on the ink-paper line.
+  expect(
+    result.outsideP999,
+    'a region outside the planes is off the ink/paper line',
+  ).toBeLessThanOrEqual(2);
+  expect(
+    result.outsideMax,
+    'a pixel outside the planes is off the ink/paper line',
+  ).toBeLessThanOrEqual(6);
+
+  // And the exemption is not vacuous: the plates really do carry colour, so a
+  // future change that silently drained them would fail here too.
+  expect(
+    result.insideColoured,
+    'the plates carry no colour, so the exemption is measuring nothing',
+  ).toBeGreaterThan(500);
 });
 
 test('the title never wraps, from 320px to 2560px', async ({ page }) => {
@@ -454,6 +613,257 @@ test('each beat holds a viewport, so the camera passes one stratum per beat', as
     const box = await beat.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(viewport.height - 1);
   }
+});
+
+test('the work section carries its four projects as real, readable DOM', async ({ page }) => {
+  await page.goto('/');
+  const work = page.locator('section#work');
+  await expect(work).toHaveCount(1);
+  await expect(work).toHaveAttribute('role', 'region');
+  await expect(work).toHaveAttribute('aria-label', 'Selected work');
+  await expect(work.locator('ul > li')).toHaveCount(4);
+  await expect(work.locator('[aria-live="polite"]')).toHaveCount(1);
+
+  const projects = [
+    {
+      name: 'LUMSIGHT',
+      meta: '2024 / SOLE BUILDER / VITE, REACT, TS, SUPABASE',
+      figures: '405 REVIEWS / 127 SECTIONS / 711 ROWS',
+      link: 'lumsight.me',
+      href: 'https://lumsight.me',
+    },
+    {
+      name: 'INNOWI ISO PARTNER PORTAL',
+      meta: '2025 / INTERN, FULL BUILD / NEXT 15, POSTGRES, PANDADOC',
+      figures: null,
+      link: 'isoweb.innowi.com',
+      href: 'https://isoweb.innowi.com',
+    },
+    {
+      name: 'LAVEOR',
+      meta: '2025 / FOUNDER / REACT, VITE, SHOPIFY HEADLESS',
+      figures: '2 PRODUCTS / 8 VARIANTS LIVE',
+      link: 'laveor.com',
+      href: 'https://laveor.com',
+    },
+    {
+      name: 'ORYNTO',
+      meta: '2026 / FOUNDER / NEXT 14, POSTGRES, GROQ LLAMA 3.3',
+      figures: '2 ECOSYSTEMS INTEGRATED',
+      link: 'IN BUILD',
+      href: null,
+    },
+  ];
+
+  for (const [index, project] of projects.entries()) {
+    const item = work.locator('ul > li').nth(index);
+    expect(await item.locator('h3').textContent()).toBe(project.name);
+    expect(await item.locator('.work-meta').textContent()).toBe(project.meta);
+    expect((await item.locator('.work-description').textContent())!.length).toBeGreaterThan(80);
+    if (project.figures) {
+      expect(await item.locator('.work-figures').textContent()).toBe(project.figures);
+    }
+    if (project.href) {
+      // A real link to the live URL, not a span.
+      await expect(item.locator('a')).toHaveAttribute('href', project.href);
+      expect(await item.locator('a').textContent()).toBe(project.link);
+    } else {
+      // Orynto is not shipped, so it carries a status rather than a link.
+      await expect(item.locator('a')).toHaveCount(0);
+      expect(await item.locator('.work-status').textContent()).toBe(project.link);
+    }
+  }
+});
+
+test('the work list is never hidden from assistive tech', async ({ page }) => {
+  await page.goto('/');
+  const hidden = await page.$$eval('section#work ul, section#work ul *', (els) =>
+    els
+      .filter((el) => {
+        const s = getComputedStyle(el);
+        return s.display === 'none' || s.visibility === 'hidden';
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${el.className || '(no class)'}`),
+  );
+  expect(hidden, `hidden from assistive tech: ${hidden.join(', ')}`).toHaveLength(0);
+
+  // And it is not aria-hidden either, directly or by an ancestor.
+  const buried = await page.$$eval('section#work ul', (els) =>
+    els.filter((el) => el.closest('[aria-hidden="true"]') !== null).length,
+  );
+  expect(buried).toBe(0);
+});
+
+test('all three project links are reachable by keyboard and show focus', async ({ page }) => {
+  await page.goto('/');
+  const links = page.locator('section#work a[href]');
+  await expect(links).toHaveCount(3);
+
+  for (const href of ['https://lumsight.me', 'https://isoweb.innowi.com', 'https://laveor.com']) {
+    const link = page.locator(`section#work a[href="${href}"]`);
+    await link.focus();
+    const focused = await page.evaluate(
+      (target) => document.activeElement?.getAttribute('href') === target,
+      href,
+    );
+    expect(focused, `${href} could not take focus`).toBe(true);
+
+    // And the reader can see where they are: a ring, and on screen.
+    const seen = await link.evaluate((el) => {
+      const s = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
+      return {
+        ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0,
+        onScreen:
+          box.width > 2 &&
+          box.height > 2 &&
+          box.bottom > 0 &&
+          box.top < window.innerHeight,
+      };
+    });
+    expect(seen.ring, `${href} has no focus ring`).toBe(true);
+    expect(seen.onScreen, `${href} takes focus off screen`).toBe(true);
+  }
+});
+
+test('the letterbox is two bars of ink and nothing else', async ({ page }) => {
+  await page.goto('/');
+  const bars = page.locator('.letterbox-bar');
+  await expect(bars).toHaveCount(2);
+  const styles = await bars.evaluateAll((els) =>
+    els.map((el) => {
+      const s = getComputedStyle(el);
+      return {
+        background: s.backgroundColor,
+        image: s.backgroundImage,
+        border: parseFloat(s.borderTopWidth),
+        radius: parseFloat(s.borderTopLeftRadius),
+      };
+    }),
+  );
+  for (const style of styles) {
+    expect(style.image, 'the letterbox has a gradient').toBe('none');
+    expect(style.border, 'the letterbox has a border').toBe(0);
+    expect(style.radius).toBe(0);
+    expect(style.background).toBe(INK);
+  }
+  await expect(page.locator('.letterbox')).toHaveAttribute('aria-hidden', 'true');
+});
+
+/**
+ * Counts every AudioContext the page constructs, from before the page loads.
+ *
+ * This is the only honest way to prove the site does not autoplay: not "was
+ * anything audible", but "was an audio graph built at all".
+ */
+async function countAudioContexts(page: Page) {
+  await page.addInitScript(() => {
+    const target = window as unknown as {
+      AudioContext?: typeof AudioContext;
+      webkitAudioContext?: typeof AudioContext;
+      __audioBuilt?: number;
+    };
+    target.__audioBuilt = 0;
+    for (const key of ['AudioContext', 'webkitAudioContext'] as const) {
+      const Real = target[key];
+      if (!Real) continue;
+      target[key] = class extends Real {
+        constructor(...args: ConstructorParameters<typeof AudioContext>) {
+          super(...args);
+          target.__audioBuilt = (target.__audioBuilt ?? 0) + 1;
+        }
+      } as typeof AudioContext;
+    }
+  });
+  return () =>
+    page.evaluate(
+      () => (window as unknown as { __audioBuilt: number }).__audioBuilt,
+    );
+}
+
+test('nothing audible is built before a deliberate click', async ({ page }) => {
+  const built = await countAudioContexts(page);
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1200);
+
+  const toggle = page.locator('.sound-toggle');
+  await expect(toggle).toHaveCount(1);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(await built(), 'an AudioContext was built on load').toBe(0);
+
+  // An unrelated click anywhere must not start it either.
+  await page.mouse.click(40, 400);
+  await page.waitForTimeout(400);
+  expect(await built(), 'an unrelated click started the audio').toBe(0);
+
+  // And a hard reload leaves it silent.
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(1000);
+  expect(await built(), 'a reload started the audio').toBe(0);
+
+  // Only the button itself builds the graph.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true', { timeout: 5_000 });
+  expect(await built(), 'clicking the toggle did not build the audio').toBe(1);
+  expect(await page.evaluate(() => window.localStorage.getItem('ambience'))).toBe('on');
+
+  // Off again, and the choice is remembered.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => window.localStorage.getItem('ambience'))).toBe('off');
+});
+
+test('a remembered choice waits for a gesture rather than autoplaying', async ({ page }) => {
+  const built = await countAudioContexts(page);
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem('ambience', 'on');
+    } catch {
+      // Storage unavailable; the test below still holds.
+    }
+  });
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+
+  // Remembered, but still silent: nothing has been touched yet.
+  expect(await built(), 'a remembered choice autoplayed on load').toBe(0);
+  await expect(page.locator('.sound-toggle')).toHaveAttribute('aria-pressed', 'false');
+
+  await page.mouse.click(40, 400);
+  await expect(page.locator('.sound-toggle')).toHaveAttribute('aria-pressed', 'true', {
+    timeout: 5_000,
+  });
+  expect(await built()).toBe(1);
+});
+
+test('the sound toggle is a real button a keyboard can work', async ({ page }) => {
+  await page.goto('/');
+  const toggle = page.locator('.sound-toggle');
+
+  expect(await toggle.evaluate((el) => el.tagName.toLowerCase())).toBe('button');
+  await expect(toggle).toHaveAttribute('aria-label', /sound/i);
+
+  await toggle.focus();
+  const seen = await toggle.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    return {
+      ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0,
+      onScreen: box.top >= 0 && box.right <= window.innerWidth,
+      width: box.width,
+      height: box.height,
+    };
+  });
+  expect(seen.ring, 'the sound toggle has no focus ring').toBe(true);
+  expect(seen.onScreen).toBe(true);
+  // A real target, not a decoration.
+  expect(Math.min(seen.width, seen.height)).toBeGreaterThanOrEqual(44);
+
+  // The label changes with the state, so it announces what it will do next.
+  const before = await toggle.getAttribute('aria-label');
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true', { timeout: 5_000 });
+  expect(await toggle.getAttribute('aria-label')).not.toBe(before);
 });
 
 /* -------------------------------------------------------------------------- */
@@ -741,6 +1151,15 @@ test('every text element clears AA with the cloud and the grain active', async (
   stops[1].y = geometry.top + geometry.beat * 0.5;
   stops[2].y = geometry.top + geometry.beat * 2.5;
 
+  // And over the ring, where the copy sits in front of a lit plane.
+  const work = await page.evaluate(() => {
+    const section = document.getElementById('work')!;
+    const box = section.getBoundingClientRect();
+    return { top: box.top + window.scrollY, height: box.height };
+  });
+  stops.push({ name: 'work card 1', y: work.top + work.height * 0.15 });
+  stops.push({ name: 'work card 3', y: work.top + work.height * 0.65 });
+
   const failures: string[] = [];
   for (const stop of stops) {
     await page.evaluate((y) => window.scrollTo(0, y), stop.y);
@@ -788,6 +1207,14 @@ test('under reduced motion nothing animates and everything is in its final state
 
     // The cloud, if it rendered at all, is there and resolved rather than blank.
     await expect(page.locator('.scene-canvas')).toHaveCount(1);
+
+    // The work section falls back to a static stacked list, images and all.
+    await expect(page.locator('section#work ul > li')).toHaveCount(4);
+    await expect(page.locator('section#work img')).toHaveCount(4);
+    const plates = await page.$$eval('section#work img', (els) =>
+      els.map((el) => Number(getComputedStyle(el).opacity)),
+    );
+    expect(plates.every((o) => o === 1), 'a plate is not at full opacity').toBe(true);
 
     // All four About beats are readable without any scroll animation.
     await expect(page.locator('.beat')).toHaveCount(4);

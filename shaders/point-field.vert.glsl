@@ -7,6 +7,7 @@
 
 uniform float uProgress;
 uniform float uDelaminate;
+uniform float uGather;
 uniform float uTime;
 uniform float uPixelRatio;
 uniform float uSize;
@@ -25,15 +26,22 @@ uniform vec3 uPointer;
 uniform float uRepelRadius;
 uniform float uRepelStrength;
 
+// The centred plane of the work ring: points may never sit in front of its
+// face. xyz is its world position, w is 0 when there is no ring.
+uniform vec4 uCard;
+uniform vec2 uCardHalf;
+
 attribute vec3 aScatter;
 attribute vec3 aLattice;
 attribute vec3 aStrata;
+attribute vec3 aRing;
 attribute float aDelay;
 attribute float aSeed;
 
 varying float vResolved;
 varying float vDepth;
 varying float vCoc;
+varying float vClear;
 
 void main() {
   // A point with a high aDelay starts later, then crosses a shorter window, so
@@ -46,6 +54,8 @@ void main() {
   // Station 2: the lattice delaminates into four strata, each keeping its
   // xy grid and taking its own z.
   vec3 pos = mix(base, aStrata, uDelaminate);
+  // Station 3: the field gathers into a thin shell around the work ring.
+  pos = mix(pos, aRing, uGather);
 
   // Alive before any scroll, and gone by the time the lattice resolves: the
   // amplitude falls to zero as d approaches 1.
@@ -82,6 +92,17 @@ void main() {
   // A real lens has a largest circle of confusion. Without this cap, a point
   // the camera passes within a unit of covers a quarter of the screen.
   gl_PointSize = min(gl_PointSize, uMaxSize * uPixelRatio);
+
+  // A point in front of the centred plane's face is not allowed to occlude it.
+  // The shell radius already clears the plane's bounds; this covers the morph
+  // in and out, where a point can pass through anything.
+  vClear = 1.0;
+  if (uCard.w > 0.5) {
+    vec3 world = (modelMatrix * vec4(pos, 1.0)).xyz;
+    float inFront = step(uCard.z, world.z);
+    vec2 room = smoothstep(uCardHalf, uCardHalf + vec2(0.7), abs(world.xy - uCard.xy));
+    vClear = mix(1.0, max(room.x, room.y), inFront);
+  }
 
   vResolved = d;
   vDepth = -mvPosition.z;

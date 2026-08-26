@@ -1,0 +1,131 @@
+"use client";
+
+/**
+ * Station 3's semantics.
+ *
+ * The ring in `components/work-ring.tsx` is meshes: visual only, invisible to a
+ * screen reader and to a crawler. This list is the real thing — four items,
+ * each with a heading, its metadata, its description and a real link — and it
+ * is always in the accessibility tree. It is never `display: none` and never
+ * `visibility: hidden`; on desktop it is clipped to a pixel, and under 768px it
+ * *is* the section, images and all, because a draggable ring on a phone fights
+ * the browser's own gestures.
+ *
+ * Focusing an item centres that plane in the ring, so a keyboard reader drives
+ * the same thing a dragging reader does.
+ */
+
+import Image from "next/image";
+
+export interface Project {
+  readonly slug: string;
+  readonly name: string;
+  /** Year, role and stack, as one mono line. */
+  readonly meta: string;
+  readonly description: string;
+  /** The numbers, in tabular figures. */
+  readonly figures?: string;
+  /** Orynto is not shipped, so it carries a status rather than a link. */
+  readonly href?: string;
+  readonly linkLabel: string;
+}
+
+export const PROJECTS: readonly Project[] = [
+  {
+    slug: "lumsight",
+    name: "LUMSIGHT",
+    meta: "2024 / SOLE BUILDER / VITE, REACT, TS, SUPABASE",
+    description:
+      "A structured, searchable instructor and course review platform for LUMS students, replacing the habit of digging through Facebook posts during enrollment.",
+    figures: "405 REVIEWS / 127 SECTIONS / 711 ROWS",
+    href: "https://lumsight.me",
+    linkLabel: "lumsight.me",
+  },
+  {
+    slug: "innowi",
+    name: "INNOWI ISO PARTNER PORTAL",
+    meta: "2025 / INTERN, FULL BUILD / NEXT 15, POSTGRES, PANDADOC",
+    description:
+      "A partner quoting and e-signature portal for Innowi's point-of-sale operation, replacing manual spreadsheet quoting with automated, price-locked contracts. Per-partner isolation through row-level security, cent-precision price snapshots taken at approval.",
+    href: "https://isoweb.innowi.com",
+    linkLabel: "isoweb.innowi.com",
+  },
+  {
+    slug: "laveor",
+    name: "LAVEOR",
+    meta: "2025 / FOUNDER / REACT, VITE, SHOPIFY HEADLESS",
+    description:
+      "A premium leather goods brand on custom headless commerce. Shopify runs the backend, the storefront is a single-page React app built for a minimal, editorial shopping experience.",
+    figures: "2 PRODUCTS / 8 VARIANTS LIVE",
+    href: "https://laveor.com",
+    linkLabel: "laveor.com",
+  },
+  {
+    slug: "orynto",
+    name: "ORYNTO",
+    meta: "2026 / FOUNDER / NEXT 14, POSTGRES, GROQ LLAMA 3.3",
+    description:
+      "An AI inbox agent that syncs your mail, classifies it, catches deadlines, and hands you one daily briefing instead of a backlog.",
+    figures: "2 ECOSYSTEMS INTEGRATED",
+    linkLabel: "IN BUILD",
+  },
+];
+
+/** The plate for a project. 1200x800, already monochrome, never tinted. */
+export function planeSrc(slug: string): string {
+  return `/planes/${slug}.png`;
+}
+
+/**
+ * `onItemFocus` rather than reaching for the ring directly: the ring imports
+ * `PROJECTS` from this file, so importing the ring back would be a cycle, and
+ * Next's prerender fails on it with a temporal dead zone error. `work.tsx`
+ * owns both and wires them together.
+ */
+export default function WorkList({
+  stacked,
+  onItemFocus,
+}: {
+  stacked: boolean;
+  onItemFocus?: (index: number) => void;
+}) {
+  return (
+    <ul className={stacked ? "work-stack" : "work-semantics"}>
+      {PROJECTS.map((project, index) => (
+        <li className="work-item" key={project.slug}>
+          {stacked ? (
+            <Image
+              className="work-plate"
+              src={planeSrc(project.slug)}
+              alt={`${project.name} interface`}
+              width={1200}
+              height={800}
+              sizes="100vw"
+            />
+          ) : null}
+
+          <h3 className="work-name">{project.name}</h3>
+          <p className="work-meta">{project.meta}</p>
+          <p className="work-description">{project.description}</p>
+          {project.figures ? (
+            <p className="work-figures">{project.figures}</p>
+          ) : null}
+
+          {project.href ? (
+            <a
+              className="work-link"
+              href={project.href}
+              // Focusing an item centres its plane, so the ring follows the
+              // keyboard the same way it follows a drag.
+              onFocus={() => onItemFocus?.(index)}
+            >
+              {project.linkLabel}
+            </a>
+          ) : (
+            <span className="work-status">{project.linkLabel}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -13,6 +13,7 @@ uniform vec2 uDepthRange;
 varying float vResolved;
 varying float vDepth;
 varying float vCoc;
+varying float vClear;
 
 void main() {
   // A round point rather than the square gl_Point quad. The edge widens as the
@@ -33,6 +34,9 @@ void main() {
   // A defocused point spreads the same light over a larger disc, so it dims by
   // the same token. Nothing in this shader ever gets brighter.
   alpha *= mix(1.0, 0.25, vCoc);
+
+  // Never in front of the centred plane's face.
+  alpha *= vClear;
 
   gl_FragColor = vec4(uColor, alpha * disc);
 }

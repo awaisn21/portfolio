@@ -66,6 +66,11 @@
   /* --- Focus -------------------------------------------------------------- */
   --focus-width: 2px;
   --focus-offset: 4px;
+
+  /* The smallest a control may be. Not a design choice: it is WCAG's target
+     size floor, which the fluid spacing scale does not guarantee on its own at
+     the narrow end. */
+  --target-min: 44px;
 }
 
 @theme inline {
@@ -416,8 +421,257 @@
 }
 
 /* --------------------------------------------------------------------------
-   Section stubs — work and contact. Empty until they are built; the camera
-   travels to their stations and finds open space.
+   The sound toggle. Above the grain, so the one control on the page is not
+   sitting under a blend mode.
+   -------------------------------------------------------------------------- */
+
+.sound-toggle {
+  position: fixed;
+  top: var(--gap-md);
+  right: var(--gap-md);
+  z-index: calc(var(--z-grain) + 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--gap-sm);
+  /* The fluid padding alone lands at 38px on a narrow viewport. */
+  min-inline-size: var(--target-min);
+  min-block-size: var(--target-min);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  color: var(--paper);
+}
+
+.sound-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 14px;
+}
+
+.sound-bar {
+  width: 2px;
+  height: 3px;
+  background: currentColor;
+  opacity: var(--o-label);
+  transform-origin: bottom center;
+}
+
+/* Playing: the bars move. Muted: they sit flat, which is the whole read. */
+.sound-toggle[aria-pressed="true"] .sound-bar {
+  opacity: var(--o-body);
+  animation: sound-bar 1.1s ease-in-out infinite alternate;
+}
+
+.sound-toggle[aria-pressed="true"] .sound-bar[data-bar="1"] {
+  animation-duration: 0.78s;
+}
+
+.sound-toggle[aria-pressed="true"] .sound-bar[data-bar="2"] {
+  animation-duration: 1.35s;
+}
+
+.sound-toggle[aria-pressed="true"] .sound-bar[data-bar="3"] {
+  animation-duration: 0.94s;
+}
+
+@keyframes sound-bar {
+  from {
+    height: 3px;
+  }
+  to {
+    height: 14px;
+  }
+}
+
+/* Reduced motion: the bars do not move. The sound still works if it is asked
+   for; this is about the picture, not the audio. */
+@media (prefers-reduced-motion: reduce) {
+  .sound-toggle[aria-pressed="true"] .sound-bar {
+    animation: none;
+    height: 9px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Work — the ring's DOM.
+
+   The four planes are meshes in the canvas. Everything here is what a browser
+   and a reader touch: the drag surface, the copy under the ring, the
+   letterbox, and the list that carries the semantics.
+   -------------------------------------------------------------------------- */
+
+.work {
+  /* Four viewports: one per project, so scrolling alone walks the ring. */
+  min-height: 400vh;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.work:not(.work-stacked) {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+/* Stacked, the section is only as tall as its four projects. The four
+   viewports above exist to give the ring room to turn, and there is no ring. */
+.work.work-stacked {
+  min-height: 0;
+  justify-content: flex-start;
+}
+
+.work.is-dragging {
+  cursor: grabbing;
+}
+
+/* The copy under the ring. Sticky, because the ring is sticky in the frame. */
+.work-card {
+  position: sticky;
+  bottom: calc(6vh + var(--gap-md));
+  max-width: 46ch;
+  padding-bottom: var(--gap-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+}
+
+.work-name {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--paper);
+  margin: 0;
+}
+
+.work-meta,
+.work-figures,
+.work-linkline,
+.work-status {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--paper-faint);
+  /* The numbers line up between one card and the next. */
+  font-variant-numeric: tabular-nums;
+}
+
+.work-description {
+  font-size: var(--text-lead);
+  line-height: 1.5;
+  color: var(--paper-quiet);
+}
+
+.work-link {
+  align-self: flex-start;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--paper);
+  text-decoration: underline;
+  text-underline-offset: 0.4em;
+  padding: var(--gap-sm) 0;
+}
+
+/* --------------------------------------------------------------------------
+   The letterbox. An aspect ratio change, not a decoration: two bars of --ink,
+   no border, no gradient. Below the rail so the rail is never covered.
+   -------------------------------------------------------------------------- */
+
+.letterbox {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.letterbox-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: var(--ink);
+}
+
+.letterbox-top {
+  top: 0;
+}
+
+.letterbox-bottom {
+  bottom: 0;
+}
+
+/* --------------------------------------------------------------------------
+   The semantic layer.
+
+   Clipped to a pixel rather than hidden: `display: none` and
+   `visibility: hidden` both take it out of the accessibility tree, which is
+   the one thing it exists for.
+   -------------------------------------------------------------------------- */
+
+.work-semantics {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* A keyboard reader must be able to see where they are. When a link inside the
+   clipped list takes focus, the clip comes off and the link itself comes on
+   screen — the same move the skip link makes. */
+.work-semantics:focus-within {
+  clip-path: none;
+  overflow: visible;
+}
+
+.work-semantics .work-link:focus-visible {
+  position: fixed;
+  left: var(--gap-md);
+  bottom: var(--gap-md);
+  z-index: calc(var(--z-grain) + 1);
+  padding: var(--gap-sm) var(--gap-md);
+  background: var(--ink);
+  border: 1px solid var(--paper-rule);
+}
+
+/* Under 768px the list is the section: no ring, plain images, copy below. */
+.work-stack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  padding-block: 12vh;
+}
+
+.work-stack .work-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+  padding-bottom: var(--gap-md);
+}
+
+.work-plate {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+   Section stubs — contact. Empty until it is built; the camera travels to its
+   station and finds open space.
    -------------------------------------------------------------------------- */
 
 .section-stub {

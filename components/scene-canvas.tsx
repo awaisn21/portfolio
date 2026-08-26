@@ -23,6 +23,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import CameraRig from "@/components/camera-rig";
 import PointField from "@/components/point-field";
+import WorkRing from "@/components/work-ring";
 
 /** 200 x 120 = 24,000 points. */
 const FULL = { columns: 200, rows: 120 };
@@ -173,6 +174,9 @@ export default function SceneCanvas() {
           smear={!compact}
           repel={!compact}
         />
+        {/* Under 768px, and under reduced motion, the work section is a plain
+            stacked list in the DOM instead: no ring, no meshes to load. */}
+        {compact || reduced ? null : <WorkRing reduced={reduced} />}
       </Canvas>
     </div>
   );

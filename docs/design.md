@@ -114,10 +114,11 @@ an absolutely-positioned stage at z-index 0 holding the point field.
 
 Below the hero, **About** is four beats, each holding a full viewport so the
 camera passes exactly one stratum per beat: a mono timecode and name, a display
-line, and a paragraph of body copy. `work` and `contact` are still empty
-full-viewport sections with an `aria-label`. The camera travels to their
-stations and finds open space, which is the intended state until they are
-built.
+line, and a paragraph of body copy. **Selected work** is four project planes in
+a coverflow ring at station 3, with the card copy in the DOM beneath it and a
+letterbox closing in as the section arrives. `contact` is still an empty
+full-viewport section with an `aria-label`. The camera travels to its station
+and finds open space, which is the intended state until it is built.
 
 The page's only real navigation is a skip link, which is the first focusable
 element and is off-screen until it takes focus. The rail is `aria-hidden`.
@@ -190,6 +191,33 @@ Rules:
 
 ---
 
+## Sound
+
+`lib/ambience.ts` is a procedural bed: no files, no library, nothing fetched. A
+drone of four detuned triangle voices (A1, E2, A2 and one colour tone at B2)
+and a bed of pink noise, both behind one low-pass. That filter is the only
+parameter that moves, and it is driven by scroll depth: 180Hz at the top of the
+page, 2600Hz at the bottom, so the piece opens as the reader descends. The ring
+settling on a new card plays one short tick through the same filter, so it
+belongs to the room. Master gain is 0.11: it sits under a page, it does not
+perform.
+
+`components/sound-toggle.tsx` is four bars in the top right that move while it
+plays and sit flat when it does not. Rules it keeps, and that
+`tests/site.spec.ts` measures by counting AudioContext constructions rather
+than by listening:
+
+- **It never autoplays.** No AudioContext exists until the button is clicked.
+  Not on load, not on a reload, not on an unrelated click.
+- **The choice is remembered**, and honoured on the next visit by waiting for
+  the reader's first gesture rather than starting on its own. `aria-pressed`
+  tracks what is actually playing, not what was stored, so it never claims
+  sound that is not there.
+- Under `prefers-reduced-motion` the bars hold still. The audio itself still
+  works if it is asked for: that setting is about motion, not sound.
+
+---
+
 ## Focus
 
 One indicator, site-wide: `outline: 2px solid var(--paper)`, `outline-offset:
@@ -234,12 +262,13 @@ settles.
 | --- | --- | --- |
 | 1 | Hero | the hero's own fit distance, per viewport |
 | 2 | About | -7 |
-| 3 | Work | -23 |
+| 3 | Work | -23, held for 82% of the section |
 | 4 | Contact | -59 |
 
 Station 1 holds until the point field has resolved (35% of the hero's scroll),
 then the camera leaves for station 2 as the lattice delaminates: one ramp
-drives both. Stations 2 and 3 are the values that put a stratum exactly on the
+drives both. Station 3 holds for almost all of Work, because the ring is the
+thing being read and a camera moving past it would take it away. Stations 2 and 3 are the values that put a stratum exactly on the
 focal plane at each of the four About beats — see `docs/decisions.md` for why
 they are absolute positions rather than offsets. The pointer drift from Phase 2
 is unchanged and is off under 768px.
@@ -290,9 +319,12 @@ same 24,000 points carry every state; nothing is ever destroyed or recreated.
   postprocessing: glow is banned, and a second bold element would be wrong.
 - **Budget.** `dpr [1, 2]`, `antialias: false`, `powerPreference:
   'high-performance'`. Under 768px: 9,000 points, `dpr` capped at 1.5, and no
-  drift, smear or repulsion. Delamination still happens. Measured at 1440 and
-  dpr 2, scrubbing the hero through all four About beats: 60.1 fps mean,
-  16.7ms median frame, 18.4ms at the 95th percentile, 28.4ms worst.
+  drift, smear or repulsion. Delamination and the gather still happen.
+  Measured at 1440 and dpr 2: scrubbing the hero through all four About beats
+  is 60.1 fps mean and 16.7ms median; dragging the ring is 1.0ms of
+  main-thread work at the 95th percentile, 1.3ms worst, against a 16.7ms
+  budget. See `docs/blocked.md` for the refresh-rate caveat on the fps
+  figures.
 - **Reduced motion.** No camera travel: the camera steps between fixed station
   positions rather than travelling between them, the scene is redrawn only when
   the reader reaches a different station, and each station renders its resolved
@@ -302,6 +334,85 @@ same 24,000 points carry every state; nothing is ever destroyed or recreated.
   grain both active, at the hero and at two About beats. Everything clears AA
   (4.5:1, or 3:1 for large text). The cloud is not allowed to cost the type its
   contrast; if it ever does, the answer is lower alpha, never a scrim.
+
+---
+
+## The work ring
+
+Four textured planes at station 3, as real meshes: `components/work-ring.tsx`.
+The maths is a coverflow, driving mesh transforms rather than CSS.
+
+- **One fractional index is the whole state.** Every card's offset folds to the
+  shorter way round the ring, so four meshes serve a ring with no clones.
+  `ramp = distance^0.56`; `tilt = min(44 * ramp, 82) * sign(offset)` as
+  `rotation.y`; `x = offset * pitch` with `pitch = planeWidth * 1.05`;
+  `z = -0.6 * planeWidth * ramp`; `opacity = max(0, 1 - 0.10 * distance)`;
+  render order by distance, so the centre plane is always in front. Planes are
+  6.4 x 4.27 world units, 3:2.
+- **The settle is an exponential ease**, `remaining * 0.11` a frame, not a
+  spring.
+- **The ring hangs at whatever distance keeps the centre plane at half the
+  frame's width**, computed per frame from the aspect ratio. A fixed distance
+  framed correctly at 1440 and put the centre plane wider than the viewport at
+  768, with both neighbours off screen, which is not a coverflow.
+- **Input weights.** A card takes 520px of drag, twice what it used to; a flick
+  carries at most one card past where it was released; and a horizontal wheel
+  gesture scrubs the ring continuously, settling to the nearest card 120ms
+  after the last event. The wheel handler only claims the gesture when it is
+  more sideways than vertical, so scrolling through the section is untouched.
+- **The plates are the one place colour lives.** They carry about 30% of their
+  original saturation, and nothing else on the site leaves the ink-paper line.
+  `SRGBColorSpace` on the texture against three's sRGB output is a round trip,
+  and `toneMapped` is off, so the pixels on screen are the pixels in the file:
+  nothing tints, filters or corrects them. The palette test exempts exactly the
+  planes' projected screen rectangle, published by the ring itself, and holds
+  every pixel outside it to the line.
+- **The ring only exists where it is the subject.** Its opacity is multiplied
+  by the gather, so it is not in the scene 44 units behind the hero.
+- **Input never happens in the canvas.** The canvas takes no pointer events, so
+  the drag, the arrow keys, a focused link and the scroll all arrive from
+  `components/work.tsx` and move the same index. A flick carries at most two
+  cards, and one deliberate swipe or drag moves exactly one. While a keyboard
+  reader is inside the list, the list drives the ring:
+  a scroll still settling underneath them cannot take away the card they just
+  focused.
+- **The focus racks onto whatever is centred.** `uFocalZ` tracks the centre
+  plane's world z, so its neighbours fall off through the coc maths the point
+  field already uses.
+
+### The shell
+
+At station 3 the point field gathers into `aRing`, a tunnel of points down the
+camera's axis at radius 5.6, spanning 20 units of z. The radius is outside the
+centre plane's bounds by construction — the plane's half diagonal is 3.85 — so
+the shell can never cross the face the reader is looking at, and the vertex
+shader drops a point's alpha outright if it ever finds itself in front of the
+centred plane's silhouette. The tunnel is baked against the inverse of the
+point object's own tilt, so it lands square in world space while the lattice
+keeps its angle.
+
+### The letterbox
+
+Two bars of `--ink`, scrubbed from 0 to 6vh as the section arrives and back to
+0 as it leaves. An aspect ratio change, not a decoration: no border, no
+gradient, and below the rail so the rail is never covered.
+
+### Under 768px, and under reduced motion
+
+No ring, and no meshes loaded at all. The four projects stack vertically as
+plain images with their copy below. A draggable 3D ring on a phone fights the
+browser's own gestures, and simpler is correct there.
+
+### The semantic layer
+
+The meshes are visual only. `components/work-list.tsx` is a real `<ul>` of four
+`<li>`, each with a heading, the metadata, the description and a real `<a>` to
+the live URL — Orynto is not shipped, so it carries a status rather than a
+link. On desktop the list is clipped to a pixel; it is never `display: none`
+and never `visibility: hidden`, because the accessibility tree is the one thing
+it exists for. A link taking focus un-clips it and brings the link on screen,
+the same move the skip link makes. An `aria-live="polite"` region announces the
+centred project as the ring moves.
 
 ---
 

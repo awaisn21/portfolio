@@ -36,8 +36,16 @@ export const journey = {
   delaminate: 0,
   /** Scroll speed, normalised and clamped to -1..1. */
   velocity: 0,
+  /** 0 at the strata, 1 once the points have gathered into the ring's shell. */
+  gather: 0,
+  /** 0..1 across the work section, so the ring can advance on scroll alone. */
+  work: 0,
   /** Where the pointer lands on the focal plane, in world space. */
   pointer: new THREE.Vector3(0, 0, -1000),
+  /** The centred plane of the work ring, in world space. */
+  ringCentre: new THREE.Vector3(0, 0, -33),
+  /** Half the width and height of a plane, so the field can keep off its face. */
+  ringHalf: new THREE.Vector2(3.2, 2.135),
   /** Distance in front of the camera that is sharp. */
   focusDistance: 12,
 };
@@ -60,6 +68,23 @@ export const journey = {
  * on every viewport. See docs/decisions.md.
  */
 const STATION_Z = [Number.NaN, -7, -23, -59];
+
+/** Station 3, where the work ring hangs. Read by `components/work-ring.tsx`. */
+export const WORK_STATION_Z = STATION_Z[2];
+
+/**
+ * How much of each segment the camera spends still, at the station it just
+ * arrived at, before leaving for the next one.
+ *
+ * The hero holds while the field resolves. About does not hold: the camera is
+ * flying down through the strata for the whole section. Work holds almost all
+ * of it, because the ring is the thing being read and a camera moving past it
+ * would take it away.
+ */
+const HOLD = [0.35, 0, 0.82];
+
+/** The window in which the points gather into the ring's shell. */
+const GATHER_FROM = 0.82;
 
 /** The sections the stations belong to, in document order. */
 const STATION_IDS = ["intro", "about", "work", "contact"];
@@ -192,11 +217,17 @@ export default function CameraRig({
       journey.progress = here;
       journey.resolve = 1;
       journey.delaminate = station === 0 ? 0 : 1;
+      journey.gather = station >= 2 ? 1 : 0;
+      journey.work = station >= 2 ? 0.5 : 0;
       journey.velocity = 0;
       journey.pointer.set(0, 0, -1000);
       camera.position.set(0, 0, stations[station]);
       journey.focusDistance =
-        station === 0 ? stations[0] : FOCUS_AHEAD + 4;
+        station === 2
+          ? Math.max(1, stations[2] - journey.ringCentre.z)
+          : station === 0
+            ? stations[0]
+            : FOCUS_AHEAD + 4;
       camera.lookAt(0, 0, camera.position.z - base);
       return;
     }
@@ -212,23 +243,33 @@ export default function CameraRig({
     journey.resolve = clamp01(heroFraction / DEPART);
     journey.delaminate = depart;
 
-    // Where the camera wants to be: piecewise between the four stations.
+    // Where the camera wants to be: piecewise between the four stations, each
+    // segment holding at its station before departing for the next.
     let target = stations[stations.length - 1];
-    if (progress <= marks[1]) {
-      target = THREE.MathUtils.lerp(stations[0], stations[1], depart);
-    } else {
-      for (let i = 1; i < stations.length - 1; i += 1) {
-        if (progress <= marks[i + 1]) {
-          const span = Math.max(1e-6, marks[i + 1] - marks[i]);
-          target = THREE.MathUtils.lerp(
-            stations[i],
-            stations[i + 1],
-            clamp01((progress - marks[i]) / span),
-          );
-          break;
-        }
+    // 0, not 1: before About there is nothing to gather toward, and seeding
+    // this at 1 put the shell and the whole work ring behind the hero.
+    let aboutFraction = 0;
+    for (let i = 0; i < stations.length - 1; i += 1) {
+      if (progress <= marks[i + 1] || i === stations.length - 2) {
+        const span = Math.max(1e-6, marks[i + 1] - marks[i]);
+        const local = clamp01((progress - marks[i]) / span);
+        const hold = HOLD[i];
+        const leaving = clamp01((local - hold) / (1 - hold));
+        target = THREE.MathUtils.lerp(stations[i], stations[i + 1], leaving);
+        if (i === 1) aboutFraction = local;
+        if (i === 2) journey.work = local;
+        if (progress <= marks[i + 1]) break;
       }
     }
+    if (progress > marks[2]) aboutFraction = 1;
+    if (progress <= marks[2]) journey.work = 0;
+
+    // The points gather into the ring's shell as the camera closes on
+    // station 3, and stay gathered from there on.
+    journey.gather =
+      progress >= marks[2]
+        ? 1
+        : clamp01((aboutFraction - GATHER_FROM) / (1 - GATHER_FROM));
 
     // Damped follow, not a hard bind: fast scrolling trails and settles.
     camera.position.z = THREE.MathUtils.damp(
@@ -264,11 +305,20 @@ export default function CameraRig({
     // The focal plane sits on the lattice while it is flat, and a fixed step
     // ahead of the camera once the strata exist, so whatever station you are
     // at is sharp and the rest falls off.
-    const focusWorldZ = THREE.MathUtils.lerp(
+    let focusWorldZ = THREE.MathUtils.lerp(
       0,
       camera.position.z - FOCUS_AHEAD,
       journey.delaminate,
     );
+    // Once the ring is the subject, the focus racks onto whichever plane is
+    // centred, so its neighbours fall off through the same coc maths.
+    if (journey.gather > 0) {
+      focusWorldZ = THREE.MathUtils.lerp(
+        focusWorldZ,
+        journey.ringCentre.z,
+        journey.gather,
+      );
+    }
     journey.focusDistance = Math.max(1, camera.position.z - focusWorldZ);
 
     // The pointer, unprojected onto that focal plane.

@@ -10,8 +10,9 @@
  *
  * The same 24,000 points carry three targets and are never destroyed or
  * recreated: `aScatter` (station 1's unstructured cloud), `aLattice` (station
- * 1 resolved) and `aStrata` (station 2, the lattice delaminated into four
- * layers). The vertex shader chains the two morphs.
+ * 1 resolved), `aStrata` (station 2, the lattice delaminated into four layers)
+ * and `aRing` (station 3, a thin shell around the work ring). The vertex shader
+ * chains the morphs.
  *
  * Everything that changes per frame is written through the material ref inside
  * `useFrame`, reading the scroll from `components/camera-rig.tsx`. Nothing
@@ -24,7 +25,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { journey } from "@/components/camera-rig";
+import { journey, WORK_STATION_Z } from "@/components/camera-rig";
 import fragmentShader from "@/shaders/point-field.frag.glsl";
 import vertexShader from "@/shaders/point-field.vert.glsl";
 
@@ -52,6 +53,18 @@ const ALPHA_RESOLVED = 0.75;
 const STRATA_COUNT = 4;
 const STRATA_NEAR = -14;
 const STRATA_FAR = -26;
+
+/**
+ * The shell the points gather into around the work ring: a tunnel down the
+ * camera's own axis. The radius is outside the centre plane's bounds by
+ * construction — the plane's half diagonal is about 3.85 — so the shell can
+ * never cross the face the reader is looking at.
+ */
+const SHELL_RADIUS = 5.6;
+/** Read inside `buildGeometry`, not here: `WORK_STATION_Z` lives on the other
+    side of an import cycle and is not readable at module scope. */
+const SHELL_NEAR_OFFSET = -3;
+const SHELL_FAR_OFFSET = -23;
 
 /**
  * How much larger an out of focus point is drawn. Lower this toward 1.4 before
@@ -97,12 +110,25 @@ function buildGeometry(columns: number, rows: number): THREE.BufferGeometry {
   const scatter = new Float32Array(count * 3);
   const lattice = new Float32Array(count * 3);
   const strata = new Float32Array(count * 3);
+  const ring = new Float32Array(count * 3);
   const delay = new Float32Array(count);
   const seed = new Float32Array(count);
 
   const spacing = LATTICE_WIDTH / (columns - 1);
   const halfWidth = LATTICE_WIDTH / 2;
   const halfHeight = (spacing * (rows - 1)) / 2;
+
+  // The whole object is tilted (TILT_X, TILT_Y) so the lattice reads at an
+  // angle. The shell is not: it is a tunnel down the camera's axis. Baking the
+  // inverse of that tilt into `aRing` lets the object keep its rotation while
+  // the shell still lands square in world space.
+  const shellNear = WORK_STATION_Z + SHELL_NEAR_OFFSET;
+  const shellFar = WORK_STATION_Z + SHELL_FAR_OFFSET;
+
+  const upright = new THREE.Matrix4()
+    .makeRotationFromEuler(new THREE.Euler(TILT_X, TILT_Y, 0))
+    .invert();
+  const point = new THREE.Vector3();
 
   for (let i = 0; i < count; i += 1) {
     const column = i % columns;
@@ -129,6 +155,19 @@ function buildGeometry(columns: number, rows: number): THREE.BufferGeometry {
     scatter[i * 3 + 1] = (Math.random() - 0.5) * SCATTER.y;
     scatter[i * 3 + 2] = (Math.random() - 0.5) * SCATTER.z;
 
+    // The shell: one full turn per row of the grid, marching down z. Columns
+    // become the angle and rows the depth, so it stays a coherent grid.
+    const angle = (column / columns) * Math.PI * 2;
+    point.set(
+      Math.cos(angle) * SHELL_RADIUS,
+      Math.sin(angle) * SHELL_RADIUS,
+      shellNear + ((shellFar - shellNear) * row) / (rows - 1),
+    );
+    point.applyMatrix4(upright);
+    ring[i * 3] = point.x;
+    ring[i * 3 + 1] = point.y;
+    ring[i * 3 + 2] = point.z;
+
     delay[i] = Math.random();
     seed[i] = Math.random();
   }
@@ -140,6 +179,7 @@ function buildGeometry(columns: number, rows: number): THREE.BufferGeometry {
   geometry.setAttribute("aScatter", scatterAttribute);
   geometry.setAttribute("aLattice", new THREE.BufferAttribute(lattice, 3));
   geometry.setAttribute("aStrata", new THREE.BufferAttribute(strata, 3));
+  geometry.setAttribute("aRing", new THREE.BufferAttribute(ring, 3));
   geometry.setAttribute("aDelay", new THREE.BufferAttribute(delay, 1));
   geometry.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
 
@@ -205,6 +245,9 @@ export default function PointField({
     () => ({
       uProgress: { value: reduced ? 1 : 0 },
       uDelaminate: { value: 0 },
+      uGather: { value: 0 },
+      uCard: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uCardHalf: { value: journey.ringHalf.clone() },
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
       uSize: { value: POINT_SIZE },
@@ -249,6 +292,14 @@ export default function PointField({
     uniforms.uFocalZ.value = -focus;
     uniforms.uDepthRange.value.set(focus - SCATTER.z / 2, focus + SCATTER.z / 2);
     uniforms.uDelaminate.value = journey.delaminate;
+    uniforms.uGather.value = journey.gather;
+    uniforms.uCard.value.set(
+      journey.ringCentre.x,
+      journey.ringCentre.y,
+      journey.ringCentre.z,
+      journey.gather > 0.01 ? 1 : 0,
+    );
+    uniforms.uCardHalf.value.copy(journey.ringHalf);
 
     if (reduced) {
       uniforms.uProgress.value = 1;
