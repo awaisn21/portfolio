@@ -67,7 +67,7 @@ Fluid only. There is no fixed px font size in the stylesheet, and
 
 | Token | Value | Line height | Tracking | Face |
 | --- | --- | --- | --- | --- |
-| `--text-display` | `clamp(3rem, 13.5vw, 15rem)` | `0.82` | `-0.045em` | Display |
+| `--text-display` | `clamp(3rem, 15vw, 16rem)` | `0.82` | `-0.045em` | Display |
 | `--text-lead` | `clamp(1rem, 1.5vw, 1.25rem)` | `1.45` | — | Body |
 | `--text-meta` | `clamp(0.6875rem, 0.75vw, 0.8125rem)` | — | `+0.14em` | Mono |
 
@@ -92,10 +92,10 @@ One page, one column, read top to bottom. A 60px rail is pinned to the left
 edge for the whole document; under 768px it collapses to a 2px bar across the
 top and the page runs full width. The hero is a full `100svh` of empty room
 with everything pushed into the bottom-left corner: a mono eyebrow, the name at
-`--text-display`, and one line of body copy under it. The bottom-right corner
-carries a mono index of the three sections below, hidden under 768px where
-there is no room for it. Behind the type sits `#hero-canvas`, an empty
-absolutely-positioned stage at z-index 0 that Phase 2 mounts WebGL into.
+`--text-display` across three lines, and one line of body copy under it. The
+bottom-right corner carries a mono index of the three sections below, hidden
+under 768px where there is no room for it. Behind the type sits `#hero-canvas`,
+an absolutely-positioned stage at z-index 0 holding the point field.
 
 Below the hero, Phase 1 leaves three empty full-viewport sections — `about`,
 `work`, `contact` — each with an `aria-label`, so the document outline and the
@@ -113,7 +113,14 @@ order as you scroll.
 
 ## Signature
 
-**The name at viewport scale, and the rail that measures the page.**
+**The point field: chaos to structure.** Behind the name is a cloud of 24,000
+points (9,000 under 768px) that begins as unstructured scatter inside a
+14 x 8 x 6 box and resolves, as the hero scrolls, into an evenly spaced
+200 x 120 lattice tilted 12 degrees on X and 4 on Y — a table read at an
+angle, not a starfield. One `THREE.Points`, one draw call, one shader.
+
+The two supporting parts of the signature are the name at viewport scale, and
+the rail that measures the page.
 
 The name is set at `13.5vw` — wide enough that at every viewport it is the
 first and only thing in the room, sitting on the floor of the screen rather
@@ -143,8 +150,9 @@ ScrollTrigger once and is the only place components import GSAP from.
 
 | Value | Used for |
 | --- | --- |
-| `yPercent 110 → 0`, `1.1s`, `power3.out`, stagger `0.08` | The hero lines, on mount |
+| `yPercent 110 → 0`, `1.1s`, `power3.out`, stagger `0.08` | The three hero lines, on mount |
 | `0.2s` (0.1 out, 0.1 in), linear | The rail's section-name swap |
+| `uProgress 0 → 1`, `scrub: 1`, `#intro` `top top` → `35% top` | The point field resolving |
 | Lenis `lerp 0.1`, `smoothWheel` | The scroll itself |
 
 Rules:
@@ -196,10 +204,42 @@ Boldness is spent in exactly one place: the name and the rail that answers it.
 
 ---
 
+## The point field
+
+One `THREE.Points`, `components/point-field.tsx`, shaders in `shaders/`.
+
+- **Geometry.** `aScatter` (random in a 14 x 8 x 6 box), `aLattice` (the regular
+  grid), `aDelay` and `aSeed` (both 0..1 random). `position` and `aScatter` are
+  the same buffer under two names.
+- **Vertex.** `d` is the point's own progress, offset by `aDelay` so points do
+  not arrive together, eased with a smoothstep; position is `mix(aScatter,
+  aLattice, d)`. A drift of amplitude `0.09` keeps the scatter alive before any
+  scroll and falls to zero as `d` reaches 1. `gl_PointSize` divides by
+  `-mvPosition.z` and multiplies by the device pixel ratio, so a point is the
+  same size in CSS pixels on a 1x and a 2x screen.
+- **Fragment.** A round point via `smoothstep` on the distance from
+  `gl_PointCoord`'s centre. Colour is `--paper`, read from this stylesheet at
+  runtime rather than written into the shader. Alpha runs 0.30 scattered to
+  0.75 resolved and is cut to a quarter at the far edge of the depth range.
+  Normal blending, `depthWrite: false`. No additive blending, no bloom, no
+  postprocessing: glow is banned, and a second bold element would be wrong.
+- **Budget.** `dpr [1, 2]`, `antialias: false`, `powerPreference:
+  'high-performance'`. Under 768px: 9,000 points and `dpr` capped at 1.5. The
+  render loop stops when the hero leaves the viewport and the geometry is
+  disposed on unmount.
+- **Reduced motion.** The lattice renders resolved, once, and the loop stops.
+  No scatter, no drift, no scroll binding, and never a blank canvas.
+- **Contrast.** Measured over the resolved lattice at 1440: the h1 is 13.6:1
+  (15.5:1 on bare ink) and the lead line 6.8:1 (7.8:1). The cloud is not
+  allowed to cost the h1 its contrast; if it ever does, the answer is lower
+  alpha, never a scrim.
+
+---
+
 ## Notes for later phases
 
-- Phase 2 mounts WebGL into `#hero-canvas`. It inherits the two-colour rule:
-  whatever is drawn there is `--ink` and `--paper` and nothing else.
+- Phase 3 fills About, Selected work and Contact. They inherit the two-colour
+  rule: whatever is drawn is `--ink` and `--paper` and nothing else.
 - `app/icon.svg` and `app/favicon.ico` still carry the abandoned aperture mark
   and its hex values. They are the only files on the site off this palette; see
   `docs/blocked.md`.

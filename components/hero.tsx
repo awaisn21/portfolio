@@ -11,16 +11,25 @@
  * -rendered markup is already the finished composition: with JavaScript off, or
  * under `prefers-reduced-motion`, nothing is hidden and nothing has to arrive.
  *
- * `#hero-canvas` is the empty stage Phase 2 mounts WebGL into. It sits behind
+ * `#hero-canvas` is the stage the point cloud is mounted into. It sits behind
  * the type at z-index 0 and is decorative, so it is hidden from assistive tech.
  */
 
 import { useRef } from "react";
+import dynamic from "next/dynamic";
 import { gsap, useIsomorphicLayoutEffect } from "@/lib/gsap";
+
+/**
+ * The point cloud is client-only: `ssr: false` keeps three and R3F out of the
+ * server render entirely, so the hero's markup is the same with or without it.
+ */
+const HeroCanvas = dynamic(() => import("@/components/hero-canvas"), {
+  ssr: false,
+});
 
 const EYEBROW = "CS @ LUMS / LAHORE, PAKISTAN";
 
-const TITLE_LINES = ["Muhammad", "Awais Nadeem"];
+const TITLE_LINES = ["Muhammad", "Awais", "Nadeem"];
 
 const LEAD = "I ship complete products end to end, not class assignments.";
 
@@ -54,7 +63,9 @@ export default function Hero() {
 
   return (
     <section id="intro" className="hero shell" aria-label="Introduction">
-      <div id="hero-canvas" className="hero-canvas" aria-hidden="true" />
+      <div id="hero-canvas" className="hero-canvas" aria-hidden="true">
+        <HeroCanvas />
+      </div>
 
       <div className="hero-body">
         <p className="hero-eyebrow">{EYEBROW}</p>

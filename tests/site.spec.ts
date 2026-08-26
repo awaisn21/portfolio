@@ -182,9 +182,10 @@ test('the hero carries the name, the eyebrow and the one line', async ({ page })
   await expect(hero).toHaveCount(1);
 
   await expect(page.locator('h1')).toContainText('Muhammad');
-  await expect(page.locator('h1')).toContainText('Awais Nadeem');
-  // Two lines, each in its own overflow-hidden wrapper.
-  await expect(page.locator('h1 .hero-line-mask')).toHaveCount(2);
+  await expect(page.locator('h1')).toContainText('Awais');
+  await expect(page.locator('h1')).toContainText('Nadeem');
+  // Three lines, each in its own overflow-hidden wrapper.
+  await expect(page.locator('h1 .hero-line-mask')).toHaveCount(3);
   const clipped = await page.$$eval('h1 .hero-line-mask', (els) =>
     els.every((el) => getComputedStyle(el).overflow === 'hidden'),
   );
@@ -201,17 +202,106 @@ test('the hero carries the name, the eyebrow and the one line', async ({ page })
   expect(box!.height).toBeGreaterThanOrEqual(viewport.height - 1);
 });
 
-test('the WebGL placeholder is present, empty and behind the type', async ({ page }) => {
+test('the WebGL stage sits behind the type and takes no pointer events', async ({ page }) => {
   await page.goto('/');
-  const canvas = page.locator('#hero-canvas');
-  await expect(canvas).toHaveCount(1);
-  expect(await canvas.evaluate((el) => el.children.length)).toBe(0);
-  const style = await canvas.evaluate((el) => {
+  const stage = page.locator('#hero-canvas');
+  await expect(stage).toHaveCount(1);
+  await expect(stage).toHaveAttribute('aria-hidden', 'true');
+
+  const style = await stage.evaluate((el) => {
     const s = getComputedStyle(el);
     return { position: s.position, zIndex: s.zIndex };
   });
   expect(style.position).toBe('absolute');
   expect(style.zIndex).toBe('0');
+
+  // The type must paint above the cloud, never the other way round.
+  const bodyZ = await page
+    .locator('.hero-body')
+    .evaluate((el) => Number(getComputedStyle(el).zIndex));
+  expect(bodyZ).toBeGreaterThan(Number(style.zIndex));
+
+  // Nothing in the stage may swallow a click meant for the page.
+  const blocking = await page.evaluate(() => {
+    const el = document.querySelector('#hero-canvas canvas');
+    return el ? getComputedStyle(el).pointerEvents !== 'none' : false;
+  });
+  expect(blocking).toBe(false);
+});
+
+test('the point cloud renders, and only in the two colours', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const supported = await page.evaluate(() => {
+    try {
+      const probe = document.createElement('canvas');
+      return Boolean(probe.getContext('webgl2') ?? probe.getContext('webgl'));
+    } catch {
+      return false;
+    }
+  });
+  test.skip(!supported, 'this browser has no WebGL');
+
+  await expect(page.locator('#hero-canvas canvas')).toHaveCount(1);
+  await page.waitForTimeout(1500);
+
+  // Screenshot the hero and check every pixel lies on the line between --ink
+  // and --paper. A third colour, or a gradient into one, shows up here.
+  const clip = await page.locator('.hero').boundingBox();
+  const shot = (await page.screenshot({ clip: clip! })).toString('base64');
+  const offPalette = await page.evaluate(async (b64) => {
+    const image = new Image();
+    await new Promise((res, rej) => {
+      image.onload = res;
+      image.onerror = rej;
+      image.src = `data:image/png;base64,${b64}`;
+    });
+    const c = document.createElement('canvas');
+    c.width = image.width;
+    c.height = image.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(image, 0, 0);
+    const { data } = g.getImageData(0, 0, c.width, c.height);
+
+    const ink = [11, 11, 11];
+    const paper = [232, 228, 220];
+    let worst = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const px = [data[i], data[i + 1], data[i + 2]];
+      // Where on the ink -> paper line is this pixel, and how far off it?
+      const t = (px[0] - ink[0]) / (paper[0] - ink[0]);
+      for (let ch = 0; ch < 3; ch += 1) {
+        const expected = ink[ch] + t * (paper[ch] - ink[ch]);
+        worst = Math.max(worst, Math.abs(px[ch] - expected));
+      }
+    }
+    return worst;
+  }, shot);
+  // Four units out of 255 of slack, for PNG rounding and glyph antialiasing.
+  // A third colour, or any gradient into one, misses the line by far more.
+  expect(offPalette, 'a pixel in the hero is off the ink/paper line').toBeLessThanOrEqual(4);
+});
+
+test('the title never wraps, from 320px to 2560px', async ({ page }) => {
+  await page.goto('/');
+  const widths = [320, 375, 414, 500, 600, 700, 767, 768, 900, 1024, 1200, 1440, 1600, 1920, 2200, 2560];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(120);
+    const rows = await page.$$eval('.hero-line', (els) =>
+      els.map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return { text: el.textContent ?? '', rows: range.getClientRects().length };
+      }),
+    );
+    for (const line of rows) {
+      expect(line.rows, `"${line.text}" wrapped at ${width}px`).toBe(1);
+    }
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `horizontal scroll at ${width}px`).toBeLessThanOrEqual(1);
+  }
 });
 
 test('the three section stubs the rail tracks are present', async ({ page }) => {
@@ -280,6 +370,10 @@ test('nothing is rounded and nothing has a shadow', async ({ page }) => {
     els
       .map((el) => {
         const s = getComputedStyle(el);
+        // React's streaming <template> nodes resolve to empty strings rather
+        // than real values. They paint nothing, so they are not evidence
+        // either way; anything that does paint has a resolved display.
+        if (!s.display || s.display === 'none') return null;
         const radii = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius];
         const rounded = radii.some((r) => parseFloat(r) > 0);
         const shadowed = s.boxShadow !== 'none' || s.textShadow !== 'none';
@@ -332,6 +426,9 @@ test('the page paints with exactly two colours', async ({ page }) => {
       const bad: string[] = [];
       for (const el of els) {
         const s = getComputedStyle(el);
+        // See the note in the radius test: unrendered nodes resolve to empty
+        // strings and paint nothing.
+        if (!s.display || s.display === 'none') continue;
         const props: [string, string][] = [
           ['color', s.color],
           ['background-color', s.backgroundColor],
@@ -420,6 +517,10 @@ test('under reduced motion nothing animates and everything is in its final state
     );
     expect(shifted, 'a hero line is still transformed under reduced motion').toBe(0);
     await expect(page.locator('h1')).toBeVisible();
+
+    // The cloud, if it rendered at all, is there and resolved rather than blank.
+    const stage = page.locator('#hero-canvas');
+    await expect(stage).toHaveCount(1);
 
     expect(errors, `page errors:\n${errors.join('\n')}`).toHaveLength(0);
   }

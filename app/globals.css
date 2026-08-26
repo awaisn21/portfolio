@@ -27,7 +27,7 @@
   --paper-rule: color-mix(in srgb, var(--paper) calc(var(--o-rule) * 100%), transparent);
 
   /* --- Type scale. Fluid only. ------------------------------------------- */
-  --text-display: clamp(3rem, 13.5vw, 15rem);
+  --text-display: clamp(3rem, 15vw, 16rem);
   --text-lead: clamp(1rem, 1.5vw, 1.25rem);
   --text-meta: clamp(0.6875rem, 0.75vw, 0.8125rem);
 
