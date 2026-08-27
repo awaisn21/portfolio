@@ -140,7 +140,7 @@ function StationRedraw({ active }: { active: boolean }) {
   return null;
 }
 
-export default function SceneCanvas() {
+export default function SceneCanvas({ lost = false }: { lost?: boolean }) {
   const ready = useWebGL();
   const compact = useMediaQuery(COMPACT_QUERY);
   const reduced = useMediaQuery(REDUCED_QUERY);
@@ -174,6 +174,7 @@ export default function SceneCanvas() {
           rows={grid.rows}
           reduced={reduced}
           drift={!compact}
+          lost={lost}
         />
         {/* The one warm source, and the one place colour exists outside the
             project planes. It is mounted before the field so the field reads
@@ -188,7 +189,7 @@ export default function SceneCanvas() {
         />
         {/* Under 768px, and under reduced motion, the work section is a plain
             stacked list in the DOM instead: no ring, no meshes to load. */}
-        {compact || reduced ? null : <WorkRing reduced={reduced} />}
+        {compact || reduced || lost ? null : <WorkRing reduced={reduced} />}
       </Canvas>
     </div>
   );

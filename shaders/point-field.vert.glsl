@@ -8,6 +8,15 @@
 uniform float uProgress;
 uniform float uDelaminate;
 uniform float uGather;
+
+// Station 4: the convergence. aConverge is a unit grid; the size and the
+// depth arrive per frame so the plane fills the frame at every aspect, and
+// uUpright undoes the object's own tilt so it lands face-on to the camera.
+uniform float uConverge;
+uniform vec2 uConvergeSize;
+uniform float uConvergeZ;
+uniform mat3 uUpright;
+uniform float uConvergeSizeGain;
 uniform float uTime;
 uniform float uPixelRatio;
 uniform float uSize;
@@ -35,6 +44,7 @@ attribute vec3 aScatter;
 attribute vec3 aLattice;
 attribute vec3 aStrata;
 attribute vec3 aRing;
+attribute vec2 aConverge;
 attribute float aDelay;
 attribute float aSeed;
 
@@ -42,6 +52,7 @@ varying float vResolved;
 varying float vDepth;
 varying float vCoc;
 varying float vClear;
+varying float vConverged;
 varying vec3 vWorld;
 
 void main() {
@@ -57,6 +68,10 @@ void main() {
   vec3 pos = mix(base, aStrata, uDelaminate);
   // Station 3: the field gathers into a thin shell around the work ring.
   pos = mix(pos, aRing, uGather);
+  // Station 4: everything collapses onto one dense plane, face-on, filling
+  // the frame. Chained last, so it takes the field from wherever it is.
+  vec3 converge = uUpright * vec3(aConverge * uConvergeSize, uConvergeZ);
+  pos = mix(pos, converge, uConverge);
 
   // Alive before any scroll, and gone by the time the lattice resolves: the
   // amplitude falls to zero as d approaches 1.
@@ -92,6 +107,11 @@ void main() {
   gl_PointSize *= 1.0 + coc * uCoc;
   // A real lens has a largest circle of confusion. Without this cap, a point
   // the camera passes within a unit of covers a quarter of the screen.
+  // The points grow into the convergence so the gaps between them close and
+  // the field reads as a surface rather than as points. The cap below is what
+  // that growth is aimed at: at full convergence a point is drawn at exactly
+  // the spacing of the grid it sits on.
+  gl_PointSize *= 1.0 + uConverge * uConvergeSizeGain;
   gl_PointSize = min(gl_PointSize, uMaxSize * uPixelRatio);
 
   // A point in front of the centred plane's face is not allowed to occlude it.
@@ -107,6 +127,7 @@ void main() {
     vClear = mix(1.0, max(room.x, room.y), inFront);
   }
 
+  vConverged = uConverge;
   vResolved = d;
   vDepth = -mvPosition.z;
   vCoc = coc;

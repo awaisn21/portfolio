@@ -30,6 +30,23 @@
   --paper-faint: color-mix(in srgb, var(--paper) calc(var(--o-label) * 100%), transparent);
   --paper-rule: color-mix(in srgb, var(--paper) calc(var(--o-rule) * 100%), transparent);
 
+  /* --- The inversion -------------------------------------------------------
+     0 for the whole site; driven to 1 across the contact section by
+     components/contact.tsx, which writes it on the document element. The
+     rail and the sound toggle are fixed over that section, so they read
+     --chrome rather than --paper and turn over with the ground under them.
+     Every value stays on the ink-paper line at every point of the ramp. */
+  --inversion: 0;
+  --chrome: color-mix(in srgb, var(--ink) calc(var(--inversion) * 100%), var(--paper));
+  --chrome-quiet: color-mix(in srgb, var(--chrome) calc(var(--o-body) * 100%), transparent);
+  --chrome-faint: color-mix(in srgb, var(--chrome) calc(var(--o-label) * 100%), transparent);
+  --chrome-rule: color-mix(in srgb, var(--chrome) calc(var(--o-rule) * 100%), transparent);
+
+  /* The inverted ground's own inks, for the contact section only. */
+  --ink-quiet: color-mix(in srgb, var(--ink) calc(var(--o-body) * 100%), transparent);
+  --ink-faint: color-mix(in srgb, var(--ink) calc(var(--o-label) * 100%), transparent);
+  --ink-rule: color-mix(in srgb, var(--ink) calc(var(--o-rule) * 100%), transparent);
+
   /* --- Type scale. Fluid only. ------------------------------------------- */
   --text-display: clamp(3rem, 15vw, 16rem);
   --text-lead: clamp(1rem, 1.5vw, 1.25rem);
@@ -210,11 +227,11 @@
 }
 
 .rail-track {
-  background: var(--paper-rule);
+  background: var(--chrome-rule);
 }
 
 .rail-fill {
-  background: var(--paper-quiet);
+  background: var(--chrome-quiet);
   transform: scaleX(var(--rail-p));
   transform-origin: left center;
 }
@@ -259,7 +276,7 @@
     letter-spacing: var(--tracking-meta);
     text-transform: uppercase;
     white-space: nowrap;
-    color: var(--paper);
+    color: var(--chrome);
     opacity: var(--o-rail-label);
   }
 }
@@ -513,7 +530,7 @@
 /* --------------------------------------------------------------------------
    The hero's invitation to turn the sound on, and the layer that catches it.
 
-   Offered once per device and gone the moment it is taken. The catcher sits
+   Offered on every visit and gone the moment it is taken. The catcher sits
    above the page's content so it can be tapped anywhere, and below the skip
    link, the toggle and every other control, so a click on a real thing
    reaches that thing. It goes inert the instant the hero leaves the frame.
@@ -644,7 +661,7 @@
   background: transparent;
   border: 0;
   cursor: pointer;
-  color: var(--paper);
+  color: var(--chrome);
   /* The fluid padding alone lands at 38px on a narrow viewport. */
   min-inline-size: var(--target-min);
   min-block-size: var(--target-min);
@@ -982,6 +999,216 @@
    station and finds open space.
    -------------------------------------------------------------------------- */
 
-.section-stub {
+/* --------------------------------------------------------------------------
+   Station 4 — contact, and the one inversion
+
+   Two viewports: the ground turns over across the first, and the section
+   rests on the second so the page ends on something readable rather than on
+   a transition. The content holds still inside it.
+   -------------------------------------------------------------------------- */
+
+.contact {
+  position: relative;
+  min-height: 200vh;
+}
+
+.contact-hold {
+  position: sticky;
+  top: 0;
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/*
+ * The only thing that cross-fades. `--paper` at an opacity over the page's
+ * own `--ink` is exactly the ink-paper line, so the ground is on the palette
+ * at every point of the ramp rather than only at its ends.
+ *
+ * Full bleed: the section carries no padding of its own, because a ground
+ * that stopped at the shell's inset would leave the rail's column dark and
+ * the inversion would read as a panel rather than as the page turning over.
+ */
+.contact-ground {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  opacity: var(--inversion, 0);
+  pointer-events: none;
+}
+
+/*
+ * The type arrives after the ground, already `--ink`, and never changes
+ * colour. See docs/decisions.md: a continuous cross-fade from paper-on-ink to
+ * ink-on-paper has to pass through the value where the two are the same, and
+ * there is no pair of colours on this palette that clears AA on both sides of
+ * it. So the ground turns over first and the words land on it.
+ */
+.contact-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-md);
+  color: var(--ink);
+  opacity: var(--arrival, 0);
+}
+
+.contact-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.contact-email {
+  display: block;
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  font-size: clamp(1.6rem, 6.5vw, 6rem);
+  line-height: var(--leading-display);
+  letter-spacing: -0.04em;
+  color: var(--ink);
+  text-decoration: none;
+  /* The address is one word to a browser, and at 6.5vw it is wider than a
+     narrow frame. It breaks at the @ rather than mid-word. */
+  overflow-wrap: anywhere;
+  transition: opacity 200ms var(--ease-out, linear);
+}
+
+.contact-email:hover,
+.contact-email:focus-visible {
+  opacity: 0.55;
+}
+
+.contact-handles {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-sm) var(--gap-md);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+}
+
+.contact-handle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--gap-sm);
+  color: var(--ink-quiet);
+  text-decoration: none;
+  border-bottom: 1px solid var(--ink-rule);
+  padding-bottom: 0.2em;
+  transition: opacity 200ms var(--ease-out, linear);
+}
+
+.contact-handle:hover,
+.contact-handle:focus-visible {
+  opacity: 0.55;
+}
+
+.contact-service {
+  color: var(--ink-faint);
+}
+
+.contact-name {
+  color: var(--ink);
+}
+
+/* The external indicator. A mark, not an icon set. */
+.contact-away {
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  align-self: center;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 78% 100%, 78% 36%, 16% 100%, 0 84%, 62% 22%, 0 22%);
+}
+
+.contact-foot {
+  margin: 0;
+  display: flex;
+  gap: var(--gap-md);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+/* The ground is inverted here, so the ring that says where focus is has to
+   be as well. --paper on --paper would be no ring at all. */
+.contact a:focus-visible {
+  outline: var(--focus-width) solid var(--ink);
+  outline-offset: var(--focus-offset);
+}
+
+/* Under 900px the address takes two lines rather than shrinking to fit. */
+@media (max-width: 899px) {
+  .contact-email-host {
+    display: block;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   The 404. The same scene, one screen, and a field that never resolves.
+   -------------------------------------------------------------------------- */
+
+.lost {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--gap-md);
+}
+
+.lost-code {
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--paper-faint);
+}
+
+.lost-title {
+  margin: 0;
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  color: var(--paper);
+}
+
+.lost-link {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--paper-quiet);
+  text-decoration: underline;
+  text-underline-offset: 0.4em;
+  transition: opacity 200ms var(--ease-out, linear);
+}
+
+.lost-link:hover,
+.lost-link:focus-visible {
+  opacity: 0.55;
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

@@ -1,4 +1,5 @@
 import About from "@/components/about";
+import Contact from "@/components/contact";
 import Grain from "@/components/grain";
 import Hero from "@/components/hero";
 import Rail from "@/components/rail";
@@ -12,8 +13,8 @@ import Work from "@/components/work";
  * page's real DOM above it. The camera reads the scroll; it never drives it,
  * and no content is moved into WebGL.
  *
- * Contact is still empty. The camera travels to its station and finds open
- * space, which is the intended state until it is built.
+ * The four sections are the four camera stations, in order. Contact is the
+ * last, and the only one that inverts.
  */
 export default function Home() {
   return (
@@ -33,11 +34,7 @@ export default function Home() {
         <Hero />
         <About />
         <Work />
-        <section
-          id="contact"
-          className="section-stub shell"
-          aria-label="Contact"
-        />
+        <Contact />
       </main>
     </SmoothScroll>
   );

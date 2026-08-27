@@ -21,6 +21,7 @@ varying float vResolved;
 varying float vDepth;
 varying float vCoc;
 varying float vClear;
+varying float vConverged;
 varying vec3 vWorld;
 
 void main() {
@@ -45,6 +46,12 @@ void main() {
 
   // Never in front of the centred plane's face.
   alpha *= vClear;
+
+  // Converged, a point is opaque and its disc is hard. Anything that dimmed
+  // it — depth, defocus, the scatter's own faintness — is lifted out, because
+  // the field is no longer a field: it is the surface the page ends on.
+  alpha = mix(alpha, 1.0, vConverged);
+  disc = mix(disc, 1.0 - smoothstep(0.44, 0.5, dist), vConverged);
 
   vec3 colour = uColor;
 

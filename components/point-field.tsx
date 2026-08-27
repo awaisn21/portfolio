@@ -110,6 +110,26 @@ const COC_GAIN = 2.2;
 /** The largest a point may be drawn, in CSS pixels. The bokeh limit. */
 const MAX_POINT_SIZE = 10;
 
+/**
+ * How far in front of the camera the converged plane sits, and how much wider
+ * than the frame it is built.
+ *
+ * The plane is a unit grid in the buffer and is sized per frame from the
+ * camera's own aspect, so it fills the frame at 375 and at 1440 alike rather
+ * than over-filling one and falling short on the other.
+ */
+const CONVERGE_AHEAD = 5;
+const CONVERGE_OVERFILL = 1.06;
+
+/**
+ * How far a converged point may sit off its cell, as a fraction of the cell.
+ *
+ * The plane has to read as a surface, not as a printed halftone, and this
+ * design avoids regular dot grids on purpose. Small enough that the grid still
+ * closes: at this jitter the gaps a point leaves are covered by its neighbours.
+ */
+const CONVERGE_JITTER = 0.3;
+
 /** How far scroll velocity spreads the field along the travel axis. */
 const SMEAR = 1.1;
 
@@ -146,6 +166,7 @@ function buildGeometry(columns: number, rows: number): THREE.BufferGeometry {
   const lattice = new Float32Array(count * 3);
   const strata = new Float32Array(count * 3);
   const ring = new Float32Array(count * 3);
+  const converge = new Float32Array(count * 2);
   const delay = new Float32Array(count);
   const seed = new Float32Array(count);
 
@@ -206,6 +227,15 @@ function buildGeometry(columns: number, rows: number): THREE.BufferGeometry {
     ring[i * 3 + 1] = point.y;
     ring[i * 3 + 2] = point.z;
 
+    // The convergence: the same grid, as a unit square. It is sized and
+    // placed in the shader, because the frame it has to fill is not known
+    // until there is a camera and a viewport.
+    converge[i * 2] =
+      (column + (Math.random() - 0.5) * 2 * CONVERGE_JITTER) / (columns - 1) -
+      0.5;
+    converge[i * 2 + 1] =
+      (row + (Math.random() - 0.5) * 2 * CONVERGE_JITTER) / (rows - 1) - 0.5;
+
     delay[i] = Math.random();
     seed[i] = Math.random();
   }
@@ -218,6 +248,7 @@ function buildGeometry(columns: number, rows: number): THREE.BufferGeometry {
   geometry.setAttribute("aLattice", new THREE.BufferAttribute(lattice, 3));
   geometry.setAttribute("aStrata", new THREE.BufferAttribute(strata, 3));
   geometry.setAttribute("aRing", new THREE.BufferAttribute(ring, 3));
+  geometry.setAttribute("aConverge", new THREE.BufferAttribute(converge, 2));
   geometry.setAttribute("aDelay", new THREE.BufferAttribute(delay, 1));
   geometry.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
 
@@ -298,6 +329,19 @@ export default function PointField({
       uProgress: { value: reduced ? 1 : 0 },
       uDelaminate: { value: 0 },
       uGather: { value: 0 },
+      uConverge: { value: 0 },
+      uConvergeSize: { value: new THREE.Vector2(1, 1) },
+      uConvergeZ: { value: -64 },
+      uConvergeSizeGain: { value: 0 },
+      // The inverse of the object's own tilt, so the converged plane lands
+      // face-on to the camera while the field keeps its rotation.
+      uUpright: {
+        value: new THREE.Matrix3().setFromMatrix4(
+          new THREE.Matrix4()
+            .makeRotationFromEuler(new THREE.Euler(TILT_X, TILT_Y, 0))
+            .invert(),
+        ),
+      },
       uCard: { value: new THREE.Vector4(0, 0, 0, 0) },
       uCardHalf: { value: journey.ringHalf.clone() },
       uLamp: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -370,6 +414,30 @@ export default function PointField({
     );
     uniforms.uLampFalloff.value = journey.lampFalloff;
     uniforms.uLampTint.value = journey.lampTint;
+
+    /* --- Station 4 ------------------------------------------------------- */
+
+    const converge = journey.converge;
+    uniforms.uConverge.value = converge;
+    if (converge > 0) {
+      const camera = state.camera as THREE.PerspectiveCamera;
+      const height =
+        2 * CONVERGE_AHEAD * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      uniforms.uConvergeSize.value.set(
+        height * camera.aspect * CONVERGE_OVERFILL,
+        height * CONVERGE_OVERFILL,
+      );
+      uniforms.uConvergeZ.value = camera.position.z - CONVERGE_AHEAD;
+
+      // The growth that closes the gaps, measured rather than guessed: with
+      // `count` points spread over the frame, the spacing between two of them
+      // is the square root of the area each one owns. A point drawn at that
+      // width touches its neighbours and the plane reads as a surface.
+      const area = (state.size.width * state.size.height) / (columns * rows);
+      const spacing = Math.sqrt(area);
+      const drawn = POINT_SIZE / CONVERGE_AHEAD;
+      uniforms.uConvergeSizeGain.value = Math.max(0, spacing / drawn - 1);
+    }
 
     if (reduced) {
       uniforms.uProgress.value = 1;

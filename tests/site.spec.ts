@@ -1827,7 +1827,16 @@ async function worstContrast(page: Page): Promise<{ label: string; ratio: number
       .filter((el) => {
         const style = getComputedStyle(el);
         if (style.display === 'none' || style.visibility === 'hidden') return false;
-        if (Number(style.opacity) < 0.99) return false;
+        // Effective opacity, not the element's own: the contact section fades
+        // its whole block in, and a child at opacity 1 inside a wrapper at 0
+        // is not painted at all.
+        let node: Element | null = el;
+        let painted = 1;
+        while (node) {
+          painted *= Number(getComputedStyle(node).opacity);
+          node = node.parentElement;
+        }
+        if (painted < 0.99) return false;
         if (el.closest('[aria-hidden="true"]')) return false;
         // Only elements holding their own text, not wrappers.
         const own = Array.from(el.childNodes).some(
@@ -1985,6 +1994,18 @@ test('every text element clears AA with the cloud and the grain active', async (
   stops.push({ name: 'work card 1', y: work.top + work.height * 0.15 });
   stops.push({ name: 'work card 3', y: work.top + work.height * 0.65 });
 
+  // And on the inverted ground, where every rule about which colour is the
+  // background and which is the type runs the other way round.
+  const contact = await page.evaluate(() => {
+    const section = document.getElementById('contact')!;
+    const box = section.getBoundingClientRect();
+    return { top: box.top + window.scrollY, height: box.height };
+  });
+  stops.push({
+    name: 'contact settled',
+    y: contact.top + (contact.height - (await page.evaluate(() => window.innerHeight))),
+  });
+
   const failures: string[] = [];
   for (const stop of stops) {
     await page.evaluate((y) => window.scrollTo(0, y), stop.y);
@@ -2041,6 +2062,20 @@ test('under reduced motion nothing animates and everything is in its final state
     );
     expect(plates.every((o) => o === 1), 'a plate is not at full opacity').toBe(true);
 
+    // Contact renders already inverted, with no cross-fade to sit through.
+    const settled = await page.evaluate(() => ({
+      inversion: Number(
+        getComputedStyle(document.documentElement)
+          .getPropertyValue('--inversion')
+          .trim(),
+      ),
+      type: Number(getComputedStyle(document.querySelector('.contact-inner')!).opacity),
+      ground: Number(getComputedStyle(document.querySelector('.contact-ground')!).opacity),
+    }));
+    expect(settled.inversion, 'contact is not already inverted').toBe(1);
+    expect(settled.type, 'the contact type is not already there').toBe(1);
+    expect(settled.ground, 'the inverted ground is not already there').toBe(1);
+
     // All four About beats are readable without any scroll animation.
     await expect(page.locator('.beat')).toHaveCount(4);
     for (const beat of await page.locator('.beat-display').all()) {
@@ -2063,4 +2098,255 @@ test('capture screenshots for morning review', async ({ page }, testInfo) => {
     path: `${SHOTS}/${testInfo.project.name}.png`,
     fullPage: true,
   });
+});
+
+
+/* -------------------------------------------------------------------------- */
+/* Station 4 — contact, the inversion, and the 404                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The inversion's window, in the contact section's own 0..1. These are the
+ * values `components/camera-rig.tsx` exports and `components/contact.tsx`
+ * runs on; they are written out here rather than imported because that module
+ * pulls in three and a GLSL loader that this runner has no business building.
+ */
+const INVERSION_FROM = 0.04;
+const INVERSION_TO = 0.46;
+
+/** `#RRGGBB` as the `rgb(r, g, b)` a computed style reports. */
+function hexToRgb(hex: string): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim())!;
+  return `rgb(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)})`;
+}
+
+/** The contact section's own 0..1, as a document scroll position. */
+async function contactScroll(page: Page, fraction: number): Promise<number> {
+  return page.evaluate((f) => {
+    const box = document.getElementById('contact')!.getBoundingClientRect();
+    const top = box.top + window.scrollY;
+    return top + f * (box.height - window.innerHeight);
+  }, fraction);
+}
+
+test('the contact section carries its copy exactly', async ({ page }) => {
+  await page.goto('/');
+  const contact = page.locator('section#contact');
+  await expect(contact).toHaveCount(1);
+  await expect(contact).toHaveAttribute('aria-label', 'Contact');
+
+  // Nothing here is invented: every value is in docs/content.md.
+  await expect(contact.locator('.contact-eyebrow')).toHaveText('04 / Contact');
+
+  const email = contact.locator('.contact-email');
+  await expect(email).toHaveAttribute('href', 'mailto:awaisnadeem548@gmail.com');
+  expect((await email.innerText()).replace(/\s+/g, '')).toBe(
+    'awaisnadeem548@gmail.com',
+  );
+
+  const handles = contact.locator('.contact-handle');
+  await expect(handles).toHaveCount(3);
+  const expected = [
+    ['GitHub', 'awaisn21', 'https://github.com/awaisn21'],
+    ['LinkedIn', 'awaisnadeem', 'https://linkedin.com/in/awaisnadeem'],
+    ['X', 'Awais97302060', 'https://x.com/Awais97302060'],
+  ];
+  for (const [index, [service, handle, href]] of expected.entries()) {
+    const row = handles.nth(index);
+    await expect(row).toHaveAttribute('href', href);
+    await expect(row.locator('.contact-service')).toHaveText(service);
+    await expect(row.locator('.contact-name')).toHaveText(handle);
+    // A real link off the site says so, and says it out loud as well.
+    await expect(row).toHaveAttribute('target', '_blank');
+    await expect(row.locator('.contact-away')).toHaveCount(1);
+    await expect(row.locator('.visually-hidden')).toHaveText('opens in a new tab');
+  }
+
+  const foot = (await contact.locator('.contact-foot').textContent()) ?? '';
+  expect(foot).toContain('Lahore, Pakistan');
+  expect(foot).toContain(String(new Date().getFullYear()));
+
+  // The section is two viewports: the ground turns over across the first and
+  // the page rests on the second.
+  const steps = await page.evaluate(() => {
+    const box = document.getElementById('contact')!.getBoundingClientRect();
+    return box.height / window.innerHeight;
+  });
+  expect(steps).toBeGreaterThan(1.9);
+  expect(steps).toBeLessThan(2.1);
+});
+
+test('the inversion never paints type a reader cannot read', async ({ page }) => {
+  test.slow();
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+
+  const ground: number[] = [];
+  const failures: string[] = [];
+
+  // 0, 25, 50, 75 and 100% of the cross-fade, not only its ends: three things
+  // move at once here and the middle is where contrast can collapse.
+  for (const step of [0, 0.25, 0.5, 0.75, 1]) {
+    const local = INVERSION_FROM + step * (INVERSION_TO - INVERSION_FROM);
+    await page.evaluate((y) => window.scrollTo(0, y), await contactScroll(page, local));
+    await page.waitForTimeout(1800);
+
+    ground.push(
+      await page.evaluate(() =>
+        Number(
+          getComputedStyle(document.documentElement)
+            .getPropertyValue('--inversion')
+            .trim(),
+        ),
+      ),
+    );
+
+    // worstContrast() only reports what is actually painted, so a block that
+    // has not arrived yet is not measured. Everything that IS painted has to
+    // clear its floor.
+    for (const result of await worstContrast(page)) {
+      const floor = Number(/needs ([\d.]+)/.exec(result.label)![1]);
+      if (result.ratio < floor) {
+        failures.push(`${Math.round(step * 100)}%: ${result.label} measured ${result.ratio}`);
+      }
+    }
+  }
+
+  expect(failures, `below AA during the inversion:\n${failures.join('\n')}`).toHaveLength(0);
+
+  // And the ground really did travel: --ink at the start, --paper at the end,
+  // monotonically, with no step back.
+  expect(ground[0]).toBeLessThan(0.02);
+  expect(ground[4]).toBeGreaterThan(0.98);
+  for (let i = 1; i < ground.length; i += 1) {
+    expect(ground[i], `the inversion went backwards at step ${i}`).toBeGreaterThanOrEqual(
+      ground[i - 1] - 1e-3,
+    );
+  }
+});
+
+test('the contact type arrives on a ground that is already paper', async ({ page }) => {
+  test.slow();
+  await page.goto('/');
+  await page.evaluate((y) => window.scrollTo(0, y), await contactScroll(page, 1));
+  await page.waitForTimeout(2000);
+
+  const settled = await page.evaluate(() => {
+    const inner = document.querySelector('.contact-inner')!;
+    const ground = document.querySelector('.contact-ground')!;
+    const box = ground.getBoundingClientRect();
+    return {
+      type: Number(getComputedStyle(inner).opacity),
+      ground: Number(getComputedStyle(ground).opacity),
+      // Full bleed: the ground is the page turning over, not a panel on it.
+      width: Math.round(box.width),
+      viewport: window.innerWidth,
+      colour: getComputedStyle(document.querySelector('.contact-email')!).color,
+      ink: getComputedStyle(document.documentElement).getPropertyValue('--ink').trim(),
+    };
+  });
+
+  expect(settled.type).toBeGreaterThan(0.99);
+  expect(settled.ground).toBeGreaterThan(0.99);
+  expect(settled.width).toBe(settled.viewport);
+  // The type never cross-fades: it is --ink from the moment it exists.
+  expect(settled.colour).toBe(hexToRgb(settled.ink));
+});
+
+test('focus is visible on the inverted ground', async ({ page }) => {
+  test.slow();
+  await page.goto('/');
+  await page.evaluate((y) => window.scrollTo(0, y), await contactScroll(page, 1));
+  await page.waitForTimeout(2000);
+
+  const links = page.locator('#contact a');
+  const count = await links.count();
+  expect(count).toBe(4);
+
+  for (let i = 0; i < count; i += 1) {
+    const link = links.nth(i);
+    await link.focus();
+    const ring = await link.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        colour: style.outlineColor,
+        width: parseFloat(style.outlineWidth),
+        style: style.outlineStyle,
+        ink: getComputedStyle(document.documentElement)
+          .getPropertyValue('--ink')
+          .trim(),
+      };
+    });
+    // --ink, not --paper: the ground under it is inverted, and a paper ring on
+    // a paper ground is no ring at all. Measured, not assumed.
+    expect(ring.style, `link ${i} has no focus ring`).not.toBe('none');
+    expect(ring.width, `link ${i} focus ring is too thin`).toBeGreaterThanOrEqual(2);
+    expect(ring.colour, `link ${i} focus ring is not --ink`).toBe(hexToRgb(ring.ink));
+  }
+});
+
+test('the address breaks rather than overflowing on a narrow frame', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/');
+  await page.evaluate((y) => window.scrollTo(0, y), await contactScroll(page, 1));
+  await page.waitForTimeout(1200);
+
+  const fit = await page.evaluate(() => {
+    const email = document.querySelector('.contact-email')!;
+    const box = email.getBoundingClientRect();
+    return {
+      right: box.right,
+      lines: box.height / parseFloat(getComputedStyle(email).fontSize),
+      viewport: window.innerWidth,
+      scroll: document.documentElement.scrollWidth,
+    };
+  });
+
+  expect(fit.right).toBeLessThanOrEqual(fit.viewport + 1);
+  expect(fit.scroll, 'the page scrolls sideways at 320px').toBeLessThanOrEqual(
+    fit.viewport + 1,
+  );
+  // Two lines or three, never one long one running off the frame.
+  expect(fit.lines).toBeGreaterThan(1.4);
+});
+
+test('the 404 is a real page on the same scene', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    // The navigation itself is a 404 by design, and the browser logs the
+    // status of every response. That line is the page working, not an error.
+    const text = message.text();
+    if (message.type() !== 'error') return;
+    if (/status of 404/.test(text)) return;
+    errors.push(text);
+  });
+  page.on('pageerror', (error) => errors.push(String(error)));
+
+  const response = await page.goto('/this-page-does-not-exist');
+  expect(response?.status()).toBe(404);
+  await page.waitForTimeout(1500);
+
+  // The same scene, not a framework default.
+  await expect(page.locator('.scene-canvas canvas')).toHaveCount(1);
+  await expect(page.locator('.rail')).toHaveCount(1);
+  await expect(page.locator('.grain')).toHaveCount(1);
+
+  await expect(page.locator('.lost-code')).toHaveText('Error / 404');
+  const title = page.locator('h1');
+  await expect(title).toHaveCount(1);
+  await expect(title).toHaveText('Nothing here.');
+
+  const link = page.locator('.lost-link');
+  await expect(link).toHaveText('Return to start');
+  await expect(link).toHaveAttribute('href', '/');
+  expect(
+    await link.evaluate((el) => getComputedStyle(el).textDecorationLine),
+  ).toContain('underline');
+
+  // No humour, no illustration, no emoji. The field carries the page.
+  const body = await page.locator('main').innerText();
+  expect(/\p{Extended_Pictographic}/u.test(body)).toBe(false);
+  await expect(page.locator('main img, main svg')).toHaveCount(0);
+
+  expect(errors, `console errors on the 404:\n${errors.join('\n')}`).toHaveLength(0);
 });

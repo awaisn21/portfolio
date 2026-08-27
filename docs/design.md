@@ -574,3 +574,24 @@ static frame. The interval is cleared on unmount.
 - About, Selected work and Contact are empty stubs. Their copy comes from
   `docs/content.md` and nowhere else, and two project links and the About bio
   are still missing there.
+
+## Phase 5 — the inversion
+
+The site is `--ink` ground and `--paper` type from the first pixel to the last
+section, and then it turns over. Contact is the only inverted ground on the
+site, which is what makes it an ending rather than another section.
+
+It is not a new colour. `--inversion` runs 0 to 1 across the first 40% of the
+contact section and every value derived from it is a mix of the same two
+tokens, so the palette is unchanged: `--chrome` for the fixed rail and toggle,
+`--ink-quiet` / `--ink-faint` / `--ink-rule` for the type on the turned ground,
+each one the exact counterpart of the `--paper-*` set used everywhere above it.
+
+The point field arrives at `--paper` on the same curve as the ground, so the
+canvas and the page reach the same value together and there is no seam between
+them. The scatter that opened the site closes it as one plane.
+
+The type is `--ink` throughout and arrives after the ground rather than
+crossing with it. See `docs/decisions.md`: a two-colour cross-fade of ground
+and type has to pass through the value where they are the same colour, and
+there is no way to keep it readable through that point.

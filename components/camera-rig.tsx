@@ -40,6 +40,10 @@ export const journey = {
   gather: 0,
   /** 0..1 across the work section, so the ring can advance on scroll alone. */
   work: 0,
+  /** 0 at the ring's shell, 1 once every point has collapsed onto one plane. */
+  converge: 0,
+  /** 0 upright, 1 fully inverted: paper ground, ink type. */
+  inversion: 0,
   /** How strongly the hero's practical light is on. Zero once it is behind us. */
   lamp: 0,
   /** Where that light is, in world space. Written by components/hero-lamp.tsx. */
@@ -100,6 +104,44 @@ const HOLD = [0.35, 0, 5 / 6];
 const GATHER_FROM = 0.82;
 
 /**
+ * Station 4, in the contact section's own 0..1.
+ *
+ * The convergence and the inversion end on the same value, so the plane and
+ * the ground arrive at `--paper` together and there is no seam between the
+ * canvas and the page. Everything after `CONVERGE_TO` is reading time.
+ */
+const CONVERGE_FROM = 0.04;
+const CONVERGE_TO = 0.46;
+
+/**
+ * The same window, for `components/contact.tsx`.
+ *
+ * The DOM's inversion is not driven from here: the canvas may not exist at
+ * all, and the page still has to turn over. Both read these two numbers so
+ * they cannot drift apart.
+ */
+export const INVERSION_FROM = CONVERGE_FROM;
+export const INVERSION_TO = CONVERGE_TO;
+
+/** How far in front of the camera the converged plane sits. Focus racks to it. */
+const CONVERGE_FOCUS = 5;
+
+/**
+ * Where the camera sits on a page that is not part of the journey, and how
+ * far the field is allowed to resolve there: enough to read as a field,
+ * never enough to become the lattice.
+ */
+const LOST_Z = 9;
+const LOST_RESOLVE = 0.18;
+
+/**
+ * The bed's depth on that page. `components/sound-toggle.tsx` reads the
+ * journey's progress as its depth, and this is the one place a page that does
+ * not scroll can say how open the low-pass should be.
+ */
+const LOST_DEPTH = 0.35;
+
+/**
  * Where the hero's practical light starts to go, and where it is gone.
  *
  * It belongs to the first station. Carrying it any further would put a warm
@@ -141,11 +183,14 @@ export default function CameraRig({
   rows,
   reduced,
   drift,
+  lost = false,
 }: {
   columns: number;
   rows: number;
   reduced: boolean;
   drift: boolean;
+  /** A page outside the journey: the 404. One station, no scroll binding. */
+  lost?: boolean;
 }) {
   /** Written by the scrubbed ScrollTrigger, read on the next frame. */
   const scrolled = useRef({ value: 0 });
@@ -170,6 +215,12 @@ export default function CameraRig({
     };
 
     measure();
+
+    if (lost) {
+      // There is no journey to bind to: the page is one screen and the field
+      // is held where it starts.
+      return;
+    }
 
     if (reduced) {
       // No camera travel under reduced motion, so no scroll binding either.
@@ -200,7 +251,7 @@ export default function CameraRig({
       trigger?.kill();
       tween.kill();
     };
-  }, [reduced]);
+  }, [reduced, lost]);
 
   /* --- Pointer ----------------------------------------------------------- */
 
@@ -228,6 +279,43 @@ export default function CameraRig({
     const stations = [base, ...STATION_Z.slice(1)];
     const marks = anchors.current;
 
+    if (lost) {
+      // One station, and a scatter that never resolves. That is the whole
+      // idea of the page: the field fails to find its structure.
+      journey.progress = LOST_DEPTH;
+      journey.resolve = LOST_RESOLVE;
+      journey.delaminate = 0;
+      journey.gather = 0;
+      journey.converge = 0;
+      journey.inversion = 0;
+      journey.lamp = 0;
+      journey.work = 0;
+      journey.velocity = 0;
+      journey.pointer.set(0, 0, -1000);
+      // Reduced motion draws one frame and stops, so there is no second
+      // frame for a damped follow to arrive on.
+      camera.position.z = reduced
+        ? LOST_Z
+        : THREE.MathUtils.damp(camera.position.z, LOST_Z, DOLLY_DAMPING, delta);
+      if (drift && !reduced) {
+        camera.position.x = THREE.MathUtils.damp(
+          camera.position.x,
+          pointer.current.x * DRIFT,
+          DRIFT_DAMPING,
+          delta,
+        );
+        camera.position.y = THREE.MathUtils.damp(
+          camera.position.y,
+          pointer.current.y * DRIFT,
+          DRIFT_DAMPING,
+          delta,
+        );
+      }
+      camera.lookAt(0, 0, camera.position.z - base);
+      journey.focusDistance = LOST_Z;
+      return;
+    }
+
     if (reduced) {
       // Each station renders its resolved state when scrolled to: the camera
       // steps between fixed positions rather than travelling between them.
@@ -241,6 +329,10 @@ export default function CameraRig({
       journey.resolve = 1;
       journey.delaminate = station === 0 ? 0 : 1;
       journey.gather = station >= 2 ? 1 : 0;
+      // Contact renders already converged and already inverted: no cross-fade,
+      // no wipe, and never a blank canvas.
+      journey.converge = station === 3 ? 1 : 0;
+      journey.inversion = station === 3 ? 1 : 0;
       // Reduced motion: full strength at the hero, off everywhere else. No
       // flicker, no drift, no animation of any kind.
       journey.lamp = station === 0 ? 1 : 0;
@@ -301,6 +393,17 @@ export default function CameraRig({
         ? 1
         : clamp01((aboutFraction - GATHER_FROM) / (1 - GATHER_FROM));
 
+    // Station 4. The camera is already parked; the convergence and the
+    // inversion happen in place, and they finish together so the plane and
+    // the page arrive at `--paper` on the same frame.
+    const contactSpan = Math.max(1e-6, 1 - marks[3]);
+    const contact = clamp01((progress - marks[3]) / contactSpan);
+    const closing = clamp01(
+      (contact - CONVERGE_FROM) / (CONVERGE_TO - CONVERGE_FROM),
+    );
+    journey.converge = closing * closing * (3 - 2 * closing);
+    journey.inversion = journey.converge;
+
     // Damped follow, not a hard bind: fast scrolling trails and settles.
     camera.position.z = THREE.MathUtils.damp(
       camera.position.z,
@@ -350,6 +453,14 @@ export default function CameraRig({
       );
     }
     journey.focusDistance = Math.max(1, camera.position.z - focusWorldZ);
+    // Converged, the plane is the subject and nothing else is in the frame.
+    if (journey.converge > 0) {
+      journey.focusDistance = THREE.MathUtils.lerp(
+        journey.focusDistance,
+        CONVERGE_FOCUS,
+        journey.converge,
+      );
+    }
 
     // The pointer, unprojected onto that focal plane.
     if (drift) {
