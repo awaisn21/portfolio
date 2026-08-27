@@ -17,13 +17,30 @@ that behaves like an instrument.**
 
 ## Palette
 
-Two values. There is no third colour, no gradient and no shadow anywhere on
-this site.
+Two values. There is no gradient and no shadow anywhere on this site.
 
 | Token | Hex | Role |
 | --- | --- | --- |
 | `--ink` | `#0B0B0B` | The page. The only background. |
 | `--paper` | `#E8E4DC` | Everything else. |
+
+Colour exists in exactly two places, and nowhere else: the four project plates,
+which carry about 30% of their original saturation, and the hero's practical
+light. Both are bounded regions that publish their own screen footprint, and
+`tests/site.spec.ts` holds every pixel outside them to the ink-paper line.
+
+| Token | Hex | Role |
+| --- | --- | --- |
+| `--lamp` | `#FDF2D2` | The peak, at the slit itself. |
+| `--lamp-wash` | `#CDA672` | The spill, 14px out. |
+| `--lamp-wall` | `#674F37` | The plateau: a wall catching light. |
+| `--lamp-mid` | `#231912` | Past the wall. |
+| `--lamp-pool` | `#110F0B` | Almost gone. |
+| `--lamp-ambient` | `#0B0A07` | The unlit room. |
+
+These are measured from a reference image rather than chosen, and they are the
+only near-white on the site. The About beats, the rail, the grain, contact and
+the 404 all stay two-tone.
 
 Every other tone is an opacity of `--paper`, and there are four of them:
 
@@ -54,9 +71,11 @@ rule sets `border-radius: 0` on every element. Nothing on this site is round.
 
 ## Type
 
-**Display — Archivo, weight 800** (`next/font/google`, `--font-display`). A
-tight grotesque that holds together at 13.5vw. Used for the name and nothing
-else in Phase 1.
+**Display — Archivo** (`next/font/google`, `--font-display`), at 600 for the
+name and 800 for the About beats and the work card headings. Both weights are
+loaded because both are used. The name was 800 with `-0.045em` of tracking and
+is 600 with `-0.025em`: a lighter weight needs less negative tracking to look
+correct, and at this size the heavier one was closing up.
 
 **Body — Inter, weights 400 and 500** (`--font-body`). Quiet on purpose. The
 name carries the personality; body copy should read as though nobody designed
@@ -75,7 +94,7 @@ Fluid only. There is no fixed px font size in the stylesheet, and
 
 | Token | Value | Line height | Tracking | Face |
 | --- | --- | --- | --- | --- |
-| `--text-display` | `clamp(3rem, 15vw, 16rem)` | `0.82` | `-0.045em` | Display |
+| `--text-display` | `clamp(3rem, 15vw, 16rem)` | `0.82` | `-0.025em` | Display |
 | `--text-lead` | `clamp(1rem, 1.5vw, 1.25rem)` | `1.45` | — | Body |
 | `--text-meta` | `clamp(0.6875rem, 0.75vw, 0.8125rem)` | — | `+0.14em` | Mono |
 
@@ -191,6 +210,61 @@ Rules:
 
 ---
 
+## The practical light
+
+A narrow slit of light through a gap in a dark room, at 78% of the frame's
+width: `components/hero-lamp.tsx` and `shaders/hero-lamp.*.glsl`. Real geometry
+rather than a gradient over the scene, so the camera's own drift moves it and
+the point field can be lit from the same position.
+
+**The falloff is measured, and it is asymmetric.** That asymmetry is the whole
+reason it reads as light through a gap rather than as a glow. Left of the slit
+the light spills onto a wall: 242 at the slit, 206 at 6px, 171 at 14, 118 at
+30, then a **plateau** holding around 80 from 60px to 110px, which is the wall
+catching it rather than a smooth gradient, then away to ambient by 460px. Right
+of the slit it is occluded by the edge and gone inside 60px: 64, 42, 26, 12.
+Pure inverse square reproduces neither the plateau nor the hard edge.
+
+Two surfaces carry it, both geometry: a back wall the wash lands on, which is
+what produces the plateau, and a floor with a pool where the beam lands. The
+floor carries its own alpha so its unlit part cannot paint over the wash
+behind it.
+
+- **A shaft, not a blob.** The gap edge is hard and everything left of it falls
+  away exponentially, mid shaft to near black inside roughly 14% of the frame's
+  width. A slower gradient reads as a glow effect rather than as light past a
+  door. Pool through mid to core, so the hot colour only appears where the
+  light is strongest.
+- **It is sized from the frame, not in world units.** A lamp fixed in world
+  space sits entirely off a narrow frame: at 375 the numbers that frame it at
+  1440 put the whole shaft past the right edge, leaving warm dust with no
+  visible source, which reads as a colour cast rather than as a light.
+- **The field takes the tint, and only the tint.** In the fragment stage,
+  inverse square from the source: `lit = 1 / (1 + d * d * falloff)`, and the
+  colour is `mix(paper, lamp, lit * 0.85)`. At `lit = 0` a point is exactly
+  `--paper`, unchanged. Alpha lifts by at most 1.15x and size does not change
+  at all: colour does the work, not brightness. A point nearer the camera than
+  the source catches a rim, one behind it stays dark. No bloom, no
+  postprocessing, no additive blending.
+- **The density is in the buffer, not in the alpha.** The field is 14,400
+  points rather than 24,000, and the scatter is drawn from a distribution three
+  times denser at the lit edge of the box than at the far one, sampled through
+  the inverted CDF of a linear density so the gradient is smooth with no
+  banding and no seam. A particle either exists or it does not.
+- **It belongs to the hero.** Its strength is zero from the moment the camera
+  leaves station 1, which is what keeps colour out of the About strata and the
+  work ring's shell. A test scrolls into the About beats and asserts both that
+  no lit region is published and that every pixel there is on the line.
+- **Under reduced motion** it renders static at full strength: no flicker, no
+  drift, no animation of any kind.
+
+Measured with the lamp at full strength: every text element still clears AA
+against what is actually painted behind it, and the main thread costs 0.4ms at
+the 95th percentile idle and 0.3ms while scrubbing the hero, against a 16.7ms
+budget.
+
+---
+
 ## Sound
 
 `lib/ambience.ts` is a procedural bed: no files, no library, nothing fetched. A
@@ -202,8 +276,39 @@ settling on a new card plays one short tick through the same filter, so it
 belongs to the room. Master gain is 0.11: it sits under a page, it does not
 perform.
 
-`components/sound-toggle.tsx` is four bars in the top right that move while it
-plays and sit flat when it does not. Rules it keeps, and that
+`components/sound-toggle.tsx` sits in the top right: a play triangle and the
+word SOUND when muted, a four bar equaliser and SOUND ON when playing. Both
+marks are always in the DOM and cross-fade over 200ms, so the control never
+swaps or resizes under the cursor. The label is mono uppercase, the same
+treatment as the rail's own, and it is clipped away under 768px where the icon
+carries it alone; the 44px target does not shrink with it. Four bars alone read
+as a menu or an overflow control, which is why there is a play mark now.
+
+On a first visit only there is also an invitation across the hero: a mono line
+reading TAP ANYWHERE TO TURN ON SOUND, or TAP FOR SOUND under 768px, fading in
+two and a half seconds after the page settles and pulsing slowly between 30%
+and 50%. Under it is a transparent catcher that turns the sound on from a tap
+anywhere in the hero, or from Enter or Space when nothing is focused.
+
+The catcher sits above the page's content so it can be tapped anywhere, and
+below the skip link, the toggle and every other control, so a click on a real
+thing reaches that thing. It goes inert the instant the hero leaves the frame,
+so it can never take a ring drag, and it unmounts entirely once used: it exists
+once per visit and the choice is remembered. Anything that is not a clean tap
+is ignored — more than 8px between down and up was a drag or a text selection,
+and starting audio on either is indistinguishable from autoplay to the person
+doing it. Skipped entirely under reduced motion: no pulse, no catcher, the
+toggle alone.
+
+A mono line reading PLAY FOR SOUND also fades in beside the toggle two seconds
+after the page settles, holds four, and goes. It never returns: once shown, or
+once the toggle has been used, that is remembered next to the sound preference.
+It is skipped entirely under reduced motion, and it is `aria-hidden`, because
+the button already announces itself. There is no tap-anywhere-to-play: only the
+button starts audio, because a stray click starting playback would break the
+no-autoplay guarantee the suite proves.
+
+Rules it keeps, and that
 `tests/site.spec.ts` measures by counting AudioContext constructions rather
 than by listening:
 
@@ -351,10 +456,26 @@ The maths is a coverflow, driving mesh transforms rather than CSS.
   6.4 x 4.27 world units, 3:2.
 - **The settle is an exponential ease**, `remaining * 0.11` a frame, not a
   spring.
-- **The ring hangs at whatever distance keeps the centre plane at half the
-  frame's width**, computed per frame from the aspect ratio. A fixed distance
-  framed correctly at 1440 and put the centre plane wider than the viewport at
-  768, with both neighbours off screen, which is not a coverflow.
+- **The ring lives in the top 58% of the viewport and nothing else.** The
+  bottom 42% is reserved for the card copy, as real space rather than an
+  overlay, so the two can never sit on top of each other. The viewing distance
+  is computed per frame from two constraints, whichever is further: the centre
+  plane's projected height has to fit the band with a 4vh margin, and both
+  neighbours have to be inside the frame **with their tilt applied** — a tilted
+  neighbour reaches further across the frame than the centre plane does, so it,
+  not the centre plane, is what decides the fit. On a portrait frame the
+  neighbour constraint is much the harder one: measured, the plane is 44% of
+  the viewport's height at 1440 and 1024, and 22.7% at 768.
+- **The ring is placed along the camera's own axes, not in world space.** The
+  camera drifts toward the pointer, which at this distance is worth several
+  percent of the viewport: enough to walk the plane bank down into the reserved
+  text band or a neighbour off the frame edge. Solving for the placement each
+  frame pins the composition whatever the camera is doing. Solved rather than
+  corrected: a feedback step chases the drift, and chasing oscillates.
+- **The planes are 4.8 x 3.2 world units.** Their on-screen size is set by the
+  viewing distance rather than by this, so the number is free to be whatever
+  keeps the whole bank inside the point shell at the distance a narrow frame
+  demands.
 - **Input weights.** A card takes 520px of drag, twice what it used to; a flick
   carries at most one card past where it was released; and a horizontal wheel
   gesture scrubs the ring continuously, settling to the nearest card 120ms
@@ -376,6 +497,13 @@ The maths is a coverflow, driving mesh transforms rather than CSS.
   reader is inside the list, the list drives the ring:
   a scroll still settling underneath them cannot take away the card they just
   focused.
+- **The card copy is a reserved band, not an overlay.** It sticks at the band's
+  own edge, and all four projects are rendered stacked in one grid cell with
+  only the centred one opaque. The band is therefore always as tall as the
+  longest copy and nothing reflows as the ring turns. Order: project name in
+  the display face, the mono metadata row, the body, the figures, the link.
+  `tests/site.spec.ts` asserts the ring's projected footprint and the band's
+  box do not intersect, at 1440, 1024 and 768, at rest and mid-rotation.
 - **The focus racks onto whatever is centred.** `uFocalZ` tracks the centre
   plane's world z, so its neighbours fall off through the coc maths the point
   field already uses.
@@ -383,7 +511,12 @@ The maths is a coverflow, driving mesh transforms rather than CSS.
 ### The shell
 
 At station 3 the point field gathers into `aRing`, a tunnel of points down the
-camera's axis at radius 5.6, spanning 20 units of z. The radius is outside the
+camera's axis at radius 5.6, spanning 20 units of z. Every point carries a
+radial jitter of up to 20% of that radius, and its angle and depth are jittered
+too: an exactly even shell reads as a printed halftone, which is a regular dot
+grid, which this design avoids on purpose. The depth fade opens with the gather
+as well, from a six unit window to a twenty-two unit one, so the tunnel grades
+away instead of sitting at one flat alpha behind the planes. The radius is outside the
 centre plane's bounds by construction — the plane's half diagonal is 3.85 — so
 the shell can never cross the face the reader is looking at, and the vertex
 shader drops a point's alpha outright if it ever finds itself in front of the

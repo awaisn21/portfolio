@@ -13,16 +13,82 @@
  * but the bed still waits for them to touch the page before it starts.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createAmbience, type Ambience } from "@/lib/ambience";
 import { journey } from "@/components/camera-rig";
 import { ringStore } from "@/components/work-ring";
 
 const STORAGE_KEY = "ambience";
+/** Stored alongside the preference, so the hint is shown once per device. */
+const HINT_KEY = "ambience-hint";
 const BARS = [0, 1, 2, 3];
+
+/** The hint waits for the page to settle, holds, and goes. */
+const HINT_DELAY = 2000;
+const HINT_HOLD = 4000;
+
+/** The invitation waits longer still, so it does not compete with the name. */
+const INVITE_DELAY = 2500;
+
+/**
+ * How far a pointer may travel between down and up and still count as a tap.
+ *
+ * Anything further was a drag or a text selection, and starting audio on
+ * either would be indistinguishable from autoplay to the person doing it.
+ */
+const TAP_SLOP = 8;
+
+function remember(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Private mode, or storage is full. Everything still works.
+  }
+}
+
+/** Never changes; the invitation is decided once, on the client. */
+const noSubscription = () => () => {};
+
+/**
+ * Whether this reader is owed the invitation at all.
+ *
+ * Read through `useSyncExternalStore` rather than an effect so the server and
+ * the first hydrating render both say no, and the browser's answer arrives
+ * without a second state write.
+ */
+function useInvitationOffered(): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () =>
+      recall(HINT_KEY) !== "seen" &&
+      recall(STORAGE_KEY) === null &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false,
+  );
+}
+
+function recall(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
 
 export default function SoundToggle() {
   const [playing, setPlaying] = useState(false);
+  const [hint, setHint] = useState(false);
+  /** The hero catcher: offered once per device, and gone the moment it is used. */
+  const offered = useInvitationOffered();
+  const [taken, setTaken] = useState(false);
+  const [invitationVisible, setInvitationVisible] = useState(false);
+  const inviting = offered && !taken;
   const ambience = useRef<Ambience | null>(null);
 
   /** Built on first use, never at module scope and never on mount. */
@@ -37,33 +103,27 @@ export default function SoundToggle() {
   }, [instrument]);
 
   const toggle = useCallback(async () => {
+    // The hint and the invitation have both served their purpose the moment
+    // the button is used.
+    setHint(false);
+    setTaken(true);
+    setInvitationVisible(false);
+    remember(HINT_KEY, "seen");
+
     if (playing) {
       instrument().stop();
       setPlaying(false);
-      try {
-        window.localStorage.setItem(STORAGE_KEY, "off");
-      } catch {
-        // Private mode, or storage is full. The toggle still works.
-      }
+      remember(STORAGE_KEY, "off");
       return;
     }
     await enable();
-    try {
-      window.localStorage.setItem(STORAGE_KEY, "on");
-    } catch {
-      // As above.
-    }
+    remember(STORAGE_KEY, "on");
   }, [playing, enable, instrument]);
 
   /* --- A remembered "on" waits for a gesture, it does not autoplay. ------- */
 
   useEffect(() => {
-    let stored: string | null = null;
-    try {
-      stored = window.localStorage.getItem(STORAGE_KEY);
-    } catch {
-      stored = null;
-    }
+    const stored = recall(STORAGE_KEY);
     // Never set, or set to off: nothing is armed, and the reader has to click
     // the button itself.
     if (stored !== "on") return;
@@ -80,6 +140,47 @@ export default function SoundToggle() {
       window.removeEventListener("pointerdown", onGesture);
       window.removeEventListener("keydown", onGesture);
     };
+  }, [enable]);
+
+  /* --- The hint. Once per device, and only for a first visit. ------------- */
+
+  useEffect(() => {
+    // Nothing to say if they have seen it, if they have already made a
+    // choice, or if they asked for less motion.
+    if (recall(HINT_KEY) === "seen") return;
+    if (recall(STORAGE_KEY) !== null) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const show = window.setTimeout(() => setHint(true), HINT_DELAY);
+    const hide = window.setTimeout(() => {
+      setHint(false);
+      remember(HINT_KEY, "seen");
+    }, HINT_DELAY + HINT_HOLD);
+
+    return () => {
+      window.clearTimeout(show);
+      window.clearTimeout(hide);
+    };
+  }, []);
+
+  /* --- The hero's invitation, and the catcher under it. ------------------- */
+
+  useEffect(() => {
+    // It waits, so it never competes with the name arriving.
+    if (!inviting) return;
+    const show = window.setTimeout(() => setInvitationVisible(true), INVITE_DELAY);
+    return () => window.clearTimeout(show);
+  }, [inviting]);
+
+  const accept = useCallback(async () => {
+    // The catcher exists once per visit. It goes before the audio starts, so
+    // there is no window in which a second tap could reach it.
+    setTaken(true);
+    setInvitationVisible(false);
+    setHint(false);
+    remember(HINT_KEY, "seen");
+    await enable();
+    remember(STORAGE_KEY, "on");
   }, [enable]);
 
   /* --- Scroll depth opens the low-pass. ---------------------------------- */
@@ -115,18 +216,129 @@ export default function SoundToggle() {
   }, []);
 
   return (
-    <button
-      type="button"
-      className="sound-toggle"
-      aria-pressed={playing}
-      aria-label={playing ? "Turn ambient sound off" : "Turn ambient sound on"}
-      onClick={() => void toggle()}
-    >
-      <span className="sound-bars" aria-hidden="true">
-        {BARS.map((bar) => (
-          <span className="sound-bar" key={bar} data-bar={bar} />
-        ))}
-      </span>
-    </button>
+    <>
+      {inviting ? (
+        <HeroInvitation visible={invitationVisible} onAccept={() => void accept()} />
+      ) : null}
+
+      <div className="sound">
+      <button
+        type="button"
+        className="sound-toggle"
+        aria-pressed={playing}
+        aria-label={playing ? "Turn ambient sound off" : "Turn ambient sound on"}
+        onClick={() => void toggle()}
+      >
+        {/* Both marks are always present and cross-fade between them, so the
+            control never swaps or jumps. */}
+        <span className="sound-mark" aria-hidden="true">
+          <span className="sound-play" />
+          <span className="sound-bars">
+            {BARS.map((bar) => (
+              <span className="sound-bar" key={bar} data-bar={bar} />
+            ))}
+          </span>
+        </span>
+        <span className="sound-label" aria-hidden="true">
+          {playing ? "Sound on" : "Sound"}
+        </span>
+      </button>
+
+      {/* The button already announces itself, so this is decoration for the
+          eye only. */}
+      <p className="sound-hint" data-shown={hint ? "" : undefined} aria-hidden="true">
+        Play for sound
+      </p>
+      </div>
+    </>
+  );
+}
+
+/**
+ * The invitation, and the layer that catches a tap for it.
+ *
+ * The catcher is a full-viewport layer that is only live while the hero is on
+ * screen and only accepts a clean tap. It sits below every real control, so a
+ * click on the skip link, the toggle or a project link reaches that control
+ * rather than this; and it goes inert the moment the hero scrolls away, so it
+ * can never take a ring drag.
+ */
+function HeroInvitation({
+  visible,
+  onAccept,
+}: {
+  visible: boolean;
+  onAccept: () => void;
+}) {
+  const [inHero, setInHero] = useState(true);
+  const down = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const hero = document.querySelector(".hero");
+    if (!hero) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setInHero(entry.isIntersecting),
+      { threshold: 0 },
+    );
+    observer.observe(hero);
+    return () => observer.disconnect();
+  }, []);
+
+  // Enter or Space, for a keyboard reader who has not tabbed to anything yet.
+  // Only when nothing is focused: a control that has focus keeps its own keys,
+  // and Space goes back to scrolling the moment this is used or scrolled past.
+  useEffect(() => {
+    if (!inHero) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const active = document.activeElement;
+      const idle =
+        !active ||
+        active === document.body ||
+        active.id === "main" ||
+        active.classList.contains("hero");
+      if (!idle) return;
+      event.preventDefault();
+      onAccept();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inHero, onAccept]);
+
+  const onPointerDown = (event: React.PointerEvent) => {
+    down.current = { x: event.clientX, y: event.clientY };
+  };
+
+  const onPointerUp = (event: React.PointerEvent) => {
+    const start = down.current;
+    down.current = null;
+    if (!start) return;
+    // A drag or a text selection is not an invitation being accepted.
+    const travelled = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+    if (travelled > TAP_SLOP) return;
+    onAccept();
+  };
+
+  return (
+    <>
+      <div
+        className="sound-catcher"
+        data-live={inHero ? "" : undefined}
+        aria-hidden="true"
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => {
+          down.current = null;
+        }}
+      />
+      <p
+        className="sound-invitation"
+        data-shown={visible && inHero ? "" : undefined}
+        aria-hidden="true"
+      >
+        <span className="sound-invitation-full">Tap anywhere to turn on sound</span>
+        <span className="sound-invitation-short">Tap for sound</span>
+      </p>
+    </>
   );
 }

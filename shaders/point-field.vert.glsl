@@ -42,6 +42,7 @@ varying float vResolved;
 varying float vDepth;
 varying float vCoc;
 varying float vClear;
+varying vec3 vWorld;
 
 void main() {
   // A point with a high aDelay starts later, then crosses a shorter window, so
@@ -96,9 +97,11 @@ void main() {
   // A point in front of the centred plane's face is not allowed to occlude it.
   // The shell radius already clears the plane's bounds; this covers the morph
   // in and out, where a point can pass through anything.
+  vWorld = (modelMatrix * vec4(pos, 1.0)).xyz;
+
   vClear = 1.0;
   if (uCard.w > 0.5) {
-    vec3 world = (modelMatrix * vec4(pos, 1.0)).xyz;
+    vec3 world = vWorld;
     float inFront = step(uCard.z, world.z);
     vec2 room = smoothstep(uCardHalf, uCardHalf + vec2(0.7), abs(world.xy - uCard.xy));
     vClear = mix(1.0, max(room.x, room.y), inFront);

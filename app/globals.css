@@ -36,13 +36,29 @@
   --text-meta: clamp(0.6875rem, 0.75vw, 0.8125rem);
 
   --leading-display: 0.82;
-  --tracking-display: -0.045em;
+  /* A lighter weight needs less negative tracking to look correct. */
+  --tracking-display: -0.025em;
   --tracking-meta: 0.14em;
 
   /* --- Space -------------------------------------------------------------- */
   --edge: clamp(1rem, 3.2vw, 3rem);
   --gap-sm: clamp(0.75rem, 1.2vw, 1rem);
   --gap-md: clamp(1.25rem, 2.4vw, 2rem);
+
+  /* --- The practical light in the hero -------------------------------------
+     The one place colour exists outside the project planes. These are
+     measured values, not a palette: --lamp is --paper at a warmer colour
+     temperature, a few percent off it, and not a gold accent. Anything more
+     saturated than this is wrong. Unlit ground stays --ink. */
+  --lamp: #FDF2D2;
+  --lamp-wash: #CDA672;
+  --lamp-wall: #674F37;
+  --lamp-mid: #231912;
+  --lamp-pool: #110F0B;
+  --lamp-ambient: #0B0A07;
+
+  /* --- The work ring's band. The ring takes the top, the copy the rest. --- */
+  --ring-band: 58vh;
 
   /* --- The rail ----------------------------------------------------------- */
   --rail-w: 60px;
@@ -54,6 +70,8 @@
   /* --- Layers ------------------------------------------------------------- */
   --z-scene: 0;
   --z-content: 10;
+  --z-invitation: 5;
+  --z-catcher: 50;
   --z-rail: 40;
   --z-grain: 60;
 
@@ -296,6 +314,10 @@
 }
 
 .hero-eyebrow {
+  /* Hug the text. As a full width block its box reached across the frame into
+     the lamp, so the contrast measured over it was the contrast of a shaft
+     nine hundred pixels from the nearest glyph. */
+  max-inline-size: max-content;
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: var(--text-meta);
   letter-spacing: var(--tracking-meta);
@@ -305,7 +327,7 @@
 
 .hero-title {
   font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
-  font-weight: 800;
+  font-weight: 600;
   font-size: var(--text-display);
   line-height: var(--leading-display);
   letter-spacing: var(--tracking-display);
@@ -421,46 +443,176 @@
 }
 
 /* --------------------------------------------------------------------------
+   The hero's invitation to turn the sound on, and the layer that catches it.
+
+   Offered once per device and gone the moment it is taken. The catcher sits
+   above the page's content so it can be tapped anywhere, and below the skip
+   link, the toggle and every other control, so a click on a real thing
+   reaches that thing. It goes inert the instant the hero leaves the frame.
+   -------------------------------------------------------------------------- */
+
+.sound-catcher {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-catcher);
+  /* Inert unless the hero is actually on screen. */
+  pointer-events: none;
+  background: transparent;
+}
+
+.sound-catcher[data-live] {
+  pointer-events: auto;
+}
+
+/* Below the type, above the canvas, as an invitation rather than a banner. */
+.sound-invitation {
+  position: fixed;
+  left: 50%;
+  bottom: 18vh;
+  transform: translateX(-50%);
+  z-index: var(--z-invitation);
+  pointer-events: none;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--paper-faint);
+  opacity: 0;
+  transition: opacity 600ms var(--ease-out, linear);
+}
+
+.sound-invitation[data-shown] {
+  /* An invitation, not an alert: three seconds a cycle, and never brighter
+     than the mono labels around it. */
+  animation: sound-invite 3s ease-in-out infinite alternate;
+}
+
+@keyframes sound-invite {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+
+.sound-invitation-short {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .sound-invitation-full {
+    display: none;
+  }
+
+  .sound-invitation-short {
+    display: inline;
+  }
+
+  /* On a phone the hero's own copy fills the whole lower third, so the
+     invitation sits directly above it rather than behind it. Below the type in
+     the stacking order either way; this is about being readable. */
+  .sound-invitation {
+    bottom: 36vh;
+  }
+}
+
+/* Reduced motion gets neither: no pulse, no catcher, the toggle alone. */
+@media (prefers-reduced-motion: reduce) {
+  .sound-invitation {
+    display: none;
+  }
+
+  .sound-catcher {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
    The sound toggle. Above the grain, so the one control on the page is not
    sitting under a blend mode.
    -------------------------------------------------------------------------- */
 
-.sound-toggle {
+.sound {
   position: fixed;
   top: var(--gap-md);
   right: var(--gap-md);
   z-index: calc(var(--z-grain) + 1);
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--gap-sm);
+  pointer-events: none;
+}
+
+.sound-toggle {
+  pointer-events: auto;
+  display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
+  gap: var(--gap-sm);
   padding: var(--gap-sm);
-  /* The fluid padding alone lands at 38px on a narrow viewport. */
-  min-inline-size: var(--target-min);
-  min-block-size: var(--target-min);
   background: transparent;
   border: 0;
   cursor: pointer;
   color: var(--paper);
+  /* The fluid padding alone lands at 38px on a narrow viewport. */
+  min-inline-size: var(--target-min);
+  min-block-size: var(--target-min);
+}
+
+/* Both marks share one cell, so the swap is a cross-fade and the control
+   never changes size underneath the reader's cursor. */
+.sound-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.sound-play,
+.sound-bars {
+  grid-area: 1 / 1;
+  transition: opacity 200ms var(--ease-out, linear);
+}
+
+/* A play triangle, cut from a box. No SVG, no border trick. */
+.sound-play {
+  inline-size: 11px;
+  block-size: 13px;
+  background: currentColor;
+  opacity: var(--o-body);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  /* A triangle's optical centre sits left of its bounding box's centre. */
+  margin-left: 2px;
 }
 
 .sound-bars {
   display: flex;
   align-items: flex-end;
   gap: 3px;
-  height: 14px;
+  block-size: 14px;
+  opacity: 0;
 }
 
 .sound-bar {
-  width: 2px;
-  height: 3px;
+  inline-size: 2px;
+  block-size: 3px;
   background: currentColor;
-  opacity: var(--o-label);
+  opacity: var(--o-body);
   transform-origin: bottom center;
 }
 
-/* Playing: the bars move. Muted: they sit flat, which is the whole read. */
+.sound-toggle[aria-pressed="true"] .sound-play {
+  opacity: 0;
+}
+
+.sound-toggle[aria-pressed="true"] .sound-bars {
+  opacity: 1;
+}
+
 .sound-toggle[aria-pressed="true"] .sound-bar {
-  opacity: var(--o-body);
   animation: sound-bar 1.1s ease-in-out infinite alternate;
 }
 
@@ -478,19 +630,58 @@
 
 @keyframes sound-bar {
   from {
-    height: 3px;
+    block-size: 3px;
   }
   to {
-    height: 14px;
+    block-size: 14px;
   }
 }
 
-/* Reduced motion: the bars do not move. The sound still works if it is asked
-   for; this is about the picture, not the audio. */
+/* The same treatment as the rail's own label. */
+.sound-label,
+.sound-hint {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--paper-faint);
+}
+
+.sound-hint {
+  margin-right: var(--gap-sm);
+  opacity: 0;
+  transition: opacity 600ms var(--ease-out, linear);
+}
+
+.sound-hint[data-shown] {
+  opacity: 1;
+}
+
+/* Under 768px the icon carries it alone. The target does not shrink. */
+@media (max-width: 767px) {
+  .sound-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Reduced motion: the bars hold still and the hint never appears. The sound
+   itself still works if it is asked for. That setting is about motion. */
 @media (prefers-reduced-motion: reduce) {
   .sound-toggle[aria-pressed="true"] .sound-bar {
     animation: none;
-    height: 9px;
+    block-size: 9px;
+  }
+
+  .sound-play,
+  .sound-bars,
+  .sound-hint {
+    transition: none;
   }
 }
 
@@ -508,7 +699,10 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  /* The band is the first thing in the section and sticks at its own edge.
+     Pushing the children to the end would put its natural position three
+     viewports below the fold, where sticky has nothing to pull it back from. */
+  justify-content: flex-start;
 }
 
 .work:not(.work-stacked) {
@@ -527,15 +721,38 @@
   cursor: grabbing;
 }
 
-/* The copy under the ring. Sticky, because the ring is sticky in the frame. */
+/*
+ * The reserved text band: the bottom 42% of the viewport, and real space
+ * rather than an overlay. The ring is confined to the top 58% by
+ * components/work-ring.tsx, so the two cannot meet.
+ *
+ * Sticky at that edge so the band holds its place while the section scrolls,
+ * and a grid so all four projects occupy one cell: the band is always as tall
+ * as the longest copy, and nothing reflows as the ring turns.
+ */
 .work-card {
   position: sticky;
-  bottom: calc(6vh + var(--gap-md));
+  top: var(--ring-band);
+  align-self: stretch;
+  display: grid;
+  min-height: calc(100vh - var(--ring-band));
+  padding-block: var(--gap-md);
+  pointer-events: none;
+}
+
+.work-copy {
+  grid-area: 1 / 1;
+  align-self: start;
   max-width: 46ch;
-  padding-bottom: var(--gap-md);
   display: flex;
   flex-direction: column;
   gap: var(--gap-sm);
+  opacity: 0;
+}
+
+/* The state the server renders, and the state with no JavaScript. */
+.work-copy[data-active] {
+  opacity: 1;
 }
 
 .work-name {
@@ -545,6 +762,17 @@
   text-transform: uppercase;
   color: var(--paper);
   margin: 0;
+}
+
+/* In the band the project name is the display face, not another mono label:
+   it is the heading of the thing being looked at. */
+.work-copy .work-name {
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(1.5rem, 3.2vw, 2.75rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-transform: none;
 }
 
 .work-meta,

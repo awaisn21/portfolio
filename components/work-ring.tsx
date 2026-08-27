@@ -23,35 +23,90 @@ import { PROJECTS, planeSrc } from "@/components/work-list";
 /* The ring                                                                   */
 /* -------------------------------------------------------------------------- */
 
-/** 3:2, in world units. */
-export const PLANE_W = 6.4;
-export const PLANE_H = 4.27;
+/**
+ * 3:2, in world units.
+ *
+ * Smaller than it was. The on-screen size is set by the viewing distance
+ * below, not by this, so shrinking the plane does not shrink the card: it
+ * keeps the whole bank inside the point shell at narrow aspect ratios, where
+ * the distance needed to fit the neighbours is more than twice what it is at
+ * 1440.
+ */
+export const PLANE_W = 4.8;
+export const PLANE_H = 3.2;
 
 /** How far apart consecutive cards sit before the fold pulls them back. */
 const PITCH = PLANE_W * 1.05;
 
+/* -------------------------------------------------------------------------- */
+/* The band                                                                   */
+/*                                                                            */
+/* The ring lives in the top 58% of the viewport and nothing else. The bottom  */
+/* 42% is reserved for the card copy, which is real space rather than an       */
+/* overlay, so the two can never sit on top of each other.                     */
+/* -------------------------------------------------------------------------- */
+
+/** The ring's share of the viewport height. */
+const BAND = 0.58;
+
+/** Where the ring's projected centre sits, as a fraction of viewport height. */
+const BAND_CENTRE = 0.3;
+
+/** Clearance from the band's bottom edge. */
+const BAND_MARGIN = 0.04;
+
+/** Clearance at the top: the letterbox closes to 6vh, and then some. */
+const LETTERBOX_CLEARANCE = 0.08;
+
 /**
- * How much of the frame's width the centred plane takes.
- *
- * The distance that produces it depends on the aspect ratio, so it is computed
- * per frame rather than fixed: at 1440x900 it lands around 10 units, and on a
- * 768 wide frame a fixed 10 would put the centre plane wider than the viewport
- * with both neighbours off screen, which is not a coverflow.
+ * The tallest the centre plane may be projected, as a fraction of viewport
+ * height. Whichever side of the centre runs out of room first decides it.
  */
-const PLANE_SHARE_OF_WIDTH = 0.5;
-const RING_DISTANCE_MIN = 9;
-const RING_DISTANCE_MAX = 24;
+const BAND_HEIGHT =
+  2 * Math.min(BAND - BAND_MARGIN - BAND_CENTRE, BAND_CENTRE - LETTERBOX_CLEARANCE);
 
-/** A sensible starting z, replaced on the first frame. */
-export const RING_Z = WORK_STATION_Z - 10;
-export const RING_Y = 0.85;
+/** How close a neighbour's outer corner may come to the frame edge, in NDC. */
+const EDGE_SAFE = 0.94;
 
-/** Where the ring hangs, for a given frame shape. */
+/**
+ * The outermost corner of a distance-1 neighbour, in the ring's own space.
+ *
+ * This is the ring maths read back, not a new rule: `x = offset * pitch`,
+ * `z = -0.6 * planeWidth * ramp` and `tilt = 44 degrees` at distance 1, with
+ * the plane's own half width swung round by that tilt. A tilted neighbour
+ * reaches further than the centre plane does, so it, not the centre plane, is
+ * what decides whether the bank fits across the frame.
+ */
+const NEIGHBOUR_TILT = THREE.MathUtils.degToRad(44);
+const NEIGHBOUR_X = PLANE_W * 1.05 + (PLANE_W / 2) * Math.cos(NEIGHBOUR_TILT);
+const NEIGHBOUR_Z =
+  -0.6 * PLANE_W - (PLANE_W / 2) * Math.sin(NEIGHBOUR_TILT);
+
+/** Kept inside the point shell, which spans 3 to 23 units in front of the station. */
+const RING_DISTANCE_MIN = 6;
+const RING_DISTANCE_MAX = 21;
+
+/** A sensible starting placement, replaced on the first frame. */
+export const RING_Z = WORK_STATION_Z - 9;
+export const RING_Y = 1.4;
+
+/**
+ * How far back the ring hangs, for a given frame shape.
+ *
+ * Two constraints, and the further of the two wins: the centre plane's
+ * projected height has to fit the band, and both neighbours have to be inside
+ * the frame with their tilt applied. On a portrait frame the second is much
+ * the harder one.
+ */
 function ringDistance(aspect: number, fov: number): number {
-  const halfFov = THREE.MathUtils.degToRad(fov) / 2;
-  const wanted = PLANE_W / PLANE_SHARE_OF_WIDTH;
-  const distance = wanted / (2 * Math.tan(halfFov) * aspect);
-  return THREE.MathUtils.clamp(distance, RING_DISTANCE_MIN, RING_DISTANCE_MAX);
+  const half = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+  const forHeight = PLANE_H / (2 * half * BAND_HEIGHT);
+  const forNeighbours = NEIGHBOUR_X / (EDGE_SAFE * half * aspect) + NEIGHBOUR_Z;
+  return THREE.MathUtils.clamp(
+    Math.max(forHeight, forNeighbours),
+    RING_DISTANCE_MIN,
+    RING_DISTANCE_MAX,
+  );
 }
 
 const COUNT = PROJECTS.length;
@@ -198,8 +253,10 @@ function disposePlates() {
 /* Component                                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** Reused per frame so projecting the ring's footprint allocates nothing. */
+/** Reused per frame so projecting the ring allocates nothing. */
 const CORNER = new THREE.Vector3();
+const UP = new THREE.Vector3();
+const FORWARD = new THREE.Vector3();
 const CORNERS: readonly [number, number][] = [
   [-0.5, -0.5],
   [0.5, -0.5],
@@ -234,10 +291,33 @@ export default function WorkRing({ reduced }: { reduced: boolean }) {
     const present = presence > 0.01;
 
     const camera = state.camera as THREE.PerspectiveCamera;
-    const ringZ =
-      WORK_STATION_Z -
-      ringDistance(state.size.width / state.size.height, camera.fov);
-    if (group.current) group.current.position.z = ringZ;
+    const aspect = state.size.width / state.size.height;
+    const ringZ = WORK_STATION_Z - ringDistance(aspect, camera.fov);
+
+    /*
+     * Put the ring's projected centre where the band wants it, rather than
+     * placing it in world space and hoping.
+     *
+     * The camera drifts toward the pointer, which at this distance is worth
+     * several percent of the viewport: enough to walk the plane bank down into
+     * the reserved text band, or a neighbour off the frame edge. So the ring
+     * is placed along the camera's own axes instead of in absolute world
+     * space, which lands its centre on the band exactly whatever the camera is
+     * doing. Solved rather than corrected: a feedback step would chase the
+     * drift, and chasing oscillates.
+     */
+    const dist = Math.max(1, camera.position.z - ringZ);
+    const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    if (group.current) {
+      camera.updateMatrixWorld();
+      const basis = camera.matrixWorld.elements;
+      UP.set(basis[4], basis[5], basis[6]);
+      FORWARD.set(-basis[8], -basis[9], -basis[10]);
+      group.current.position
+        .copy(camera.position)
+        .addScaledVector(FORWARD, dist)
+        .addScaledVector(UP, (1 - 2 * BAND_CENTRE) * halfFov * dist);
+    }
 
     for (let index = 0; index < COUNT; index += 1) {
       const mesh = meshes.current[index];
@@ -256,7 +336,14 @@ export default function WorkRing({ reduced }: { reduced: boolean }) {
       if (card.distance < 0.5) {
         // The focus racks onto whatever is centred, so its neighbours defocus
         // through the same circle of confusion the point field already uses.
-        journey.ringCentre.set(card.x, RING_Y, ringZ + card.z);
+        const origin = group.current?.position;
+        if (origin) {
+          journey.ringCentre.set(
+            origin.x + card.x,
+            origin.y,
+            origin.z + card.z,
+          );
+        }
       }
     }
 
@@ -283,21 +370,45 @@ export default function WorkRing({ reduced }: { reduced: boolean }) {
     let top = Infinity;
     let right = -Infinity;
     let bottom = -Infinity;
+    const frameW = state.size.width;
+    const frameH = state.size.height;
     for (const mesh of meshes.current) {
       if (!mesh?.visible) continue;
+      let l = Infinity;
+      let t = Infinity;
+      let r = -Infinity;
+      let b = -Infinity;
       for (const [u, v] of CORNERS) {
         CORNER.set(u * PLANE_W, v * PLANE_H, 0)
           .applyMatrix4(mesh.matrixWorld)
           .project(state.camera);
-        const x = ((CORNER.x + 1) / 2) * state.size.width;
-        const y = ((1 - CORNER.y) / 2) * state.size.height;
-        left = Math.min(left, x);
-        top = Math.min(top, y);
-        right = Math.max(right, x);
-        bottom = Math.max(bottom, y);
+        const x = ((CORNER.x + 1) / 2) * frameW;
+        const y = ((1 - CORNER.y) / 2) * frameH;
+        l = Math.min(l, x);
+        t = Math.min(t, y);
+        r = Math.max(r, x);
+        b = Math.max(b, y);
       }
+      // A four card ring always has a back card, and it is off screen at every
+      // aspect. Folding it into the union would report a footprint that
+      // reaches the frame edge without a single plane pixel being painted
+      // there, which would hand the palette test an exemption it has not
+      // earned.
+      if (r <= 0 || l >= frameW || b <= 0 || t >= frameH) continue;
+      left = Math.min(left, l);
+      top = Math.min(top, t);
+      right = Math.max(right, r);
+      bottom = Math.max(bottom, b);
     }
     if (!Number.isFinite(left)) return;
+
+    // Clamped to the frame: the back card of a four card ring sits off screen
+    // at every aspect, and a footprint that ran past the edge would overstate
+    // both the palette exemption and the overlap check.
+    left = Math.max(0, Math.min(left, frameW));
+    right = Math.max(0, Math.min(right, frameW));
+    top = Math.max(0, Math.min(top, frameH));
+    bottom = Math.max(0, Math.min(bottom, frameH));
 
     const next = [
       Math.floor(left),

@@ -36,6 +36,31 @@ import vertexShader from "@/shaders/point-field.vert.glsl";
 /** The box the points start unstructured inside. */
 const SCATTER = { x: 14, y: 8, z: 6 };
 
+/**
+ * How much denser the scatter is at the lit edge of the box than at the far
+ * one.
+ *
+ * The dust belongs to the light, so there is more of it in and around the beam
+ * and less at the far left of the frame. Done here, in the buffer, rather than
+ * by fading alpha per frame: a particle either exists or it does not.
+ */
+const SCATTER_BIAS = 3;
+
+/**
+ * A position across the scatter box, from a distribution that is `SCATTER_BIAS`
+ * times denser at the right edge than the left.
+ *
+ * The density is linear in t, so the cumulative distribution is a quadratic
+ * and inverting it is exact. Sampling it rather than layering two uniform
+ * regions is what keeps the gradient smooth: no banding, no seam.
+ */
+function biasedAcross(): number {
+  const k = SCATTER_BIAS - 1;
+  const u = Math.random();
+  const t = k === 0 ? u : (-1 + Math.sqrt(1 + 2 * k * u * (1 + k / 2))) / k;
+  return (t - 0.5) * SCATTER.x;
+}
+
 /** The lattice is as wide as the scatter box; its height follows the spacing. */
 const LATTICE_WIDTH = SCATTER.x;
 
@@ -61,6 +86,16 @@ const STRATA_FAR = -26;
  * never cross the face the reader is looking at.
  */
 const SHELL_RADIUS = 5.6;
+
+/**
+ * How far a shell point may sit off the nominal radius, as a fraction of it.
+ *
+ * Without this the gathered shell is a perfectly even dot grid, which is a
+ * printed halftone rather than a field with depth, and this design avoids
+ * regular dot grids on purpose. The jitter is radial, so the shell still
+ * clears the centre plane's bounds at its innermost.
+ */
+const SHELL_JITTER = 0.2;
 /** Read inside `buildGeometry`, not here: `WORK_STATION_Z` lives on the other
     side of an import cycle and is not readable at module scope. */
 const SHELL_NEAR_OFFSET = -3;
@@ -151,17 +186,20 @@ function buildGeometry(columns: number, rows: number): THREE.BufferGeometry {
     strata[i * 3 + 2] =
       STRATA_NEAR + ((STRATA_FAR - STRATA_NEAR) * stratum) / (STRATA_COUNT - 1);
 
-    scatter[i * 3] = (Math.random() - 0.5) * SCATTER.x;
+    scatter[i * 3] = biasedAcross();
     scatter[i * 3 + 1] = (Math.random() - 0.5) * SCATTER.y;
     scatter[i * 3 + 2] = (Math.random() - 0.5) * SCATTER.z;
 
     // The shell: one full turn per row of the grid, marching down z. Columns
     // become the angle and rows the depth, so it stays a coherent grid.
-    const angle = (column / columns) * Math.PI * 2;
+    const angle =
+      ((column + (Math.random() - 0.5) * 0.7) / columns) * Math.PI * 2;
+    const radius = SHELL_RADIUS * (1 + (Math.random() - 0.5) * 2 * SHELL_JITTER);
+    const along = (row + (Math.random() - 0.5) * 0.8) / (rows - 1);
     point.set(
-      Math.cos(angle) * SHELL_RADIUS,
-      Math.sin(angle) * SHELL_RADIUS,
-      shellNear + ((shellFar - shellNear) * row) / (rows - 1),
+      Math.cos(angle) * radius,
+      Math.sin(angle) * radius,
+      shellNear + (shellFar - shellNear) * along,
     );
     point.applyMatrix4(upright);
     ring[i * 3] = point.x;
@@ -214,6 +252,20 @@ function readPaper(): THREE.Vector3 | null {
   );
 }
 
+/** `--lamp`, read from the stylesheet like `--paper` is. */
+function readLamp(): THREE.Vector3 | null {
+  const raw = getComputedStyle(document.documentElement)
+    .getPropertyValue("--lamp")
+    .trim();
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(raw);
+  if (!hex) return null;
+  return new THREE.Vector3(
+    parseInt(hex[1], 16) / 255,
+    parseInt(hex[2], 16) / 255,
+    parseInt(hex[3], 16) / 255,
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Component                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -248,6 +300,10 @@ export default function PointField({
       uGather: { value: 0 },
       uCard: { value: new THREE.Vector4(0, 0, 0, 0) },
       uCardHalf: { value: journey.ringHalf.clone() },
+      uLamp: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uLampColour: { value: readLamp() ?? new THREE.Vector3(1, 1, 1) },
+      uLampFalloff: { value: journey.lampFalloff },
+      uLampTint: { value: journey.lampTint },
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
       uSize: { value: POINT_SIZE },
@@ -290,7 +346,13 @@ export default function PointField({
     const focus = journey.focusDistance;
     uniforms.uPixelRatio.value = state.gl.getPixelRatio();
     uniforms.uFocalZ.value = -focus;
-    uniforms.uDepthRange.value.set(focus - SCATTER.z / 2, focus + SCATTER.z / 2);
+    // Gathered, the field is a tunnel twenty units deep rather than a slab six
+    // deep, so the far bound opens with it: otherwise everything past the
+    // focal plane sits at one flat alpha and reads as a printed halftone.
+    uniforms.uDepthRange.value.set(
+      focus - SCATTER.z / 2,
+      focus + SCATTER.z / 2 + journey.gather * 16,
+    );
     uniforms.uDelaminate.value = journey.delaminate;
     uniforms.uGather.value = journey.gather;
     uniforms.uCard.value.set(
@@ -300,6 +362,14 @@ export default function PointField({
       journey.gather > 0.01 ? 1 : 0,
     );
     uniforms.uCardHalf.value.copy(journey.ringHalf);
+    uniforms.uLamp.value.set(
+      journey.lampPosition.x,
+      journey.lampPosition.y,
+      journey.lampPosition.z,
+      journey.lamp,
+    );
+    uniforms.uLampFalloff.value = journey.lampFalloff;
+    uniforms.uLampTint.value = journey.lampTint;
 
     if (reduced) {
       uniforms.uProgress.value = 1;

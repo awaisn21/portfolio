@@ -40,6 +40,14 @@ export const journey = {
   gather: 0,
   /** 0..1 across the work section, so the ring can advance on scroll alone. */
   work: 0,
+  /** How strongly the hero's practical light is on. Zero once it is behind us. */
+  lamp: 0,
+  /** Where that light is, in world space. Written by components/hero-lamp.tsx. */
+  lampPosition: new THREE.Vector3(),
+  /** Its inverse square constant, so the field falls off with the shaft. */
+  lampFalloff: 0.055,
+  /** How much of the way to the lamp a fully lit point is tinted. */
+  lampTint: 0.85,
   /** Where the pointer lands on the focal plane, in world space. */
   pointer: new THREE.Vector3(0, 0, -1000),
   /** The centred plane of the work ring, in world space. */
@@ -85,6 +93,16 @@ const HOLD = [0.35, 0, 0.82];
 
 /** The window in which the points gather into the ring's shell. */
 const GATHER_FROM = 0.82;
+
+/**
+ * Where the hero's practical light starts to go, and where it is gone.
+ *
+ * It belongs to the first station. Carrying it any further would put a warm
+ * cast on the About strata and the work ring's shell, and colour lives in the
+ * hero and the project planes only.
+ */
+const LAMP_HOLD = 0.5;
+const LAMP_OUT = 0.9;
 
 /** The sections the stations belong to, in document order. */
 const STATION_IDS = ["intro", "about", "work", "contact"];
@@ -218,6 +236,9 @@ export default function CameraRig({
       journey.resolve = 1;
       journey.delaminate = station === 0 ? 0 : 1;
       journey.gather = station >= 2 ? 1 : 0;
+      // Reduced motion: full strength at the hero, off everywhere else. No
+      // flicker, no drift, no animation of any kind.
+      journey.lamp = station === 0 ? 1 : 0;
       journey.work = station >= 2 ? 0.5 : 0;
       journey.velocity = 0;
       journey.pointer.set(0, 0, -1000);
@@ -242,6 +263,10 @@ export default function CameraRig({
     const depart = clamp01((heroFraction - DEPART) / (1 - DEPART));
     journey.resolve = clamp01(heroFraction / DEPART);
     journey.delaminate = depart;
+    journey.lamp =
+      progress > marks[1]
+        ? 0
+        : 1 - clamp01((heroFraction - LAMP_HOLD) / (LAMP_OUT - LAMP_HOLD));
 
     // Where the camera wants to be: piecewise between the four stations, each
     // segment holding at its station before departing for the next.

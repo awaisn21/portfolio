@@ -10,10 +10,18 @@ uniform float uAlphaScatter;
 uniform float uAlphaResolved;
 uniform vec2 uDepthRange;
 
+// The hero's practical light. uLamp.w is its strength, and it is zero
+// everywhere below the first station.
+uniform vec4 uLamp;
+uniform vec3 uLampColour;
+uniform float uLampFalloff;
+uniform float uLampTint;
+
 varying float vResolved;
 varying float vDepth;
 varying float vCoc;
 varying float vClear;
+varying vec3 vWorld;
 
 void main() {
   // A round point rather than the square gl_Point quad. The edge widens as the
@@ -38,5 +46,24 @@ void main() {
   // Never in front of the centred plane's face.
   alpha *= vClear;
 
-  gl_FragColor = vec4(uColor, alpha * disc);
+  vec3 colour = uColor;
+
+  if (uLamp.w > 0.001) {
+    // Inverse square, the way a real source falls off.
+    float d = distance(vWorld, uLamp.xyz);
+    float lit = 1.0 / (1.0 + d * d * uLampFalloff);
+
+    // A point nearer the camera than the source catches a rim; one behind it
+    // stays dark, because the light is passing it rather than facing it.
+    float facing = mix(0.35, 1.0, smoothstep(-2.5, 2.5, vWorld.z - uLamp.z));
+    lit = clamp(lit * facing * uLamp.w, 0.0, 1.0);
+
+    // Colour does the work. At lit = 0 this is exactly --paper, unchanged.
+    colour = mix(uColor, uLampColour, lit * uLampTint);
+    // A touch of lift, and no more: the density in the beam comes from where
+    // the points are, not from how bright they are.
+    alpha *= 1.0 + lit * 0.15;
+  }
+
+  gl_FragColor = vec4(colour, clamp(alpha, 0.0, 1.0) * disc);
 }

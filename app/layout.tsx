@@ -14,7 +14,10 @@ import "./globals.css";
 const archivo = Archivo({
   variable: "--font-display",
   subsets: ["latin"],
-  weight: "800",
+  // 600 for the name, 800 for the About beats and the work card headings.
+  // Both are loaded because both are used: dropping 800 would leave the
+  // browser synthesising it for the two sections that still want it.
+  weight: ["600", "800"],
   display: "swap",
 });
 

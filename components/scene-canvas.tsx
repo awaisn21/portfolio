@@ -22,13 +22,21 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import CameraRig from "@/components/camera-rig";
+import HeroLamp from "@/components/hero-lamp";
 import PointField from "@/components/point-field";
 import WorkRing from "@/components/work-ring";
 
-/** 200 x 120 = 24,000 points. */
-const FULL = { columns: 200, rows: 120 };
-/** 120 x 75 = 9,000, under 768px. */
-const COMPACT = { columns: 120, rows: 75 };
+/**
+ * 160 x 90 = 14,400 points, about 60% of the 24,000 this started at.
+ *
+ * Fewer points, and the ones that remain are weighted toward the light: see
+ * `components/point-field.tsx`. The lattice, the strata, the shell and the
+ * convergence are all still generated from these same points, so every
+ * section below the hero is built from the same buffer it always was.
+ */
+const FULL = { columns: 160, rows: 90 };
+/** 96 x 56 = 5,376, under 768px. */
+const COMPACT = { columns: 96, rows: 56 };
 
 const COMPACT_QUERY = "(max-width: 767px)";
 const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
@@ -167,6 +175,10 @@ export default function SceneCanvas() {
           reduced={reduced}
           drift={!compact}
         />
+        {/* The one warm source, and the one place colour exists outside the
+            project planes. It is mounted before the field so the field reads
+            its position on the same frame it is written. */}
+        <HeroLamp />
         <PointField
           columns={grid.columns}
           rows={grid.rows}

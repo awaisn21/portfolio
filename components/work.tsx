@@ -255,13 +255,18 @@ export default function Work() {
   useIsomorphicLayoutEffect(() => {
     const card = cardRef.current;
     if (!card || reduced || compact) return;
-    const tween = gsap.fromTo(
-      card,
-      { opacity: 0 },
-      { opacity: 1, duration: 0.28, ease: "power2.out" },
+    // All four blocks sit in the same grid cell, so this is a real cross-fade
+    // rather than a fade of the whole band, and the band's height never moves.
+    const blocks = card.querySelectorAll<HTMLElement>(".work-copy");
+    const tweens = Array.from(blocks).map((block, index) =>
+      gsap.to(block, {
+        opacity: index === centred ? 1 : 0,
+        duration: 0.28,
+        ease: "power2.out",
+      }),
     );
     return () => {
-      tween.kill();
+      for (const tween of tweens) tween.kill();
     };
   }, [centred, reduced, compact]);
 
@@ -299,15 +304,27 @@ export default function Work() {
       {/* The visual echo of whichever plane is centred. The list below is what
           a screen reader reads, so this is hidden from it rather than said
           twice. */}
+      {/* The reserved band. Every project is rendered, stacked in one grid
+          cell, so the band is always as tall as the longest copy and the
+          layout cannot shift as the ring turns. Only the centred one is
+          opaque. */}
       {interactive ? (
         <div className="work-card" ref={cardRef} aria-hidden="true">
-          <h3 className="work-name">{project.name}</h3>
-          <p className="work-meta">{project.meta}</p>
-          <p className="work-description">{project.description}</p>
-          {project.figures ? (
-            <p className="work-figures">{project.figures}</p>
-          ) : null}
-          <p className="work-linkline">{project.linkLabel}</p>
+          {PROJECTS.map((entry, index) => (
+            <div
+              className="work-copy"
+              key={entry.slug}
+              data-active={index === centred ? "" : undefined}
+            >
+              <h3 className="work-name">{entry.name}</h3>
+              <p className="work-meta">{entry.meta}</p>
+              <p className="work-description">{entry.description}</p>
+              {entry.figures ? (
+                <p className="work-figures">{entry.figures}</p>
+              ) : null}
+              <p className="work-linkline">{entry.linkLabel}</p>
+            </div>
+          ))}
         </div>
       ) : null}
 
