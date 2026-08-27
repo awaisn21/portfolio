@@ -63,8 +63,21 @@ const ATTACK_MIN = 6;
 const ATTACK_MAX = 9;
 const SUSTAIN_OF_PEAK = 0.4;
 
+/**
+ * The entry, and only the entry.
+ *
+ * A six second swell into the first chord means someone who has just clicked
+ * hears nothing and concludes it is broken. So the first chord opens quickly
+ * and already part way up; every chord after it keeps the slow swell, and the
+ * bed still breathes.
+ */
+const ENTRY_ATTACK = 1.2;
+const ENTRY_FROM = 0.55;
+
 /** Every third or fourth cycle, the room empties for a few seconds. */
 const HUSH_EVERY = 3;
+/** Never in the first minute: an early silence reads as a fault, not a choice. */
+const HUSH_NOT_BEFORE = 60;
 const HUSH_GAIN = 0.03;
 const HUSH_MIN = 4;
 const HUSH_MAX = 6;
@@ -186,6 +199,7 @@ export function createAmbience(): Ambience {
   let arpCount = 0;
   let chordTimer: number | undefined;
   let arpTimer: number | undefined;
+  let startedAt = 0;
 
   function build(): Graph | null {
     const Ctor =
@@ -234,12 +248,16 @@ export function createAmbience(): Ambience {
   }
 
   /** Build one chord, swell it in, and hand back its nodes so they can be let go. */
-  function voice(chord: readonly number[], at: number): Voicing | null {
+  function voice(
+    chord: readonly number[],
+    at: number,
+    entry = false,
+  ): Voicing | null {
     if (!graph) return null;
     const { context, filter } = graph;
 
     const gain = context.createGain();
-    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.setValueAtTime(entry ? ENTRY_FROM : 0.0001, at);
     gain.connect(filter);
 
     const nodes: OscillatorNode[] = [];
@@ -277,7 +295,7 @@ export function createAmbience(): Ambience {
       }
     }
 
-    const attack = between(ATTACK_MIN, ATTACK_MAX);
+    const attack = entry ? ENTRY_ATTACK : between(ATTACK_MIN, ATTACK_MAX);
     gain.gain.exponentialRampToValueAtTime(1, at + attack);
     // Peak, then recede, so the next chord arrives into a gap.
     gain.gain.exponentialRampToValueAtTime(
@@ -316,8 +334,10 @@ export function createAmbience(): Ambience {
     const now = context.currentTime;
 
     cycle += 1;
-    // Every third or fourth cycle the room empties before the next chord.
-    const hush = cycle % HUSH_EVERY === 0;
+    // Every third or fourth cycle the room empties before the next chord, but
+    // never while the reader is still working out whether it is on.
+    const hush =
+      cycle % HUSH_EVERY === 0 && now - startedAt > HUSH_NOT_BEFORE;
     const gap = hush ? between(HUSH_MIN, HUSH_MAX) : 0;
 
     if (hush) {
@@ -331,7 +351,8 @@ export function createAmbience(): Ambience {
     const chord = CHORDS[chordIndex % CHORDS.length];
     chordIndex += 1;
 
-    const added = voice(chord, start);
+    // Only the very first chord of a session opens fast.
+    const added = voice(chord, start, cycle === 1);
     if (added) voicings.push(added);
 
     // The one before it fades across the new one, so two briefly overlap.
@@ -439,9 +460,12 @@ export function createAmbience(): Ambience {
 
       applyDepth(true);
       const now = graph.context.currentTime;
+      startedAt = now;
       graph.master.gain.cancelScheduledValues(now);
-      graph.master.gain.setValueAtTime(0.0001, now);
-      graph.master.gain.exponentialRampToValueAtTime(MASTER, now + FADE_IN);
+      // Part way up already, so there is sound in the room straight away
+      // rather than a fade from nothing on top of a slow attack.
+      graph.master.gain.setValueAtTime(MASTER * ENTRY_FROM, now);
+      graph.master.gain.linearRampToValueAtTime(MASTER, now + FADE_IN);
 
       // Straight into the first chord, and the figure once depth allows it.
       chordIndex = 0;

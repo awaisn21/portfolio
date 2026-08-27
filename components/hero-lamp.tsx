@@ -26,19 +26,29 @@ import vertexShader from "@/shaders/hero-lamp.vert.glsl";
 /** Slightly in front of the lattice, so the room sits behind the field. */
 const LAMP_Z = 0.8;
 
-/** Where the slit stands across the frame. */
-const SLIT_AT = 0.78;
+/** Where the crack stands across the frame. */
+const CRACK_AT = 0.87;
 
-/** How far the measured curve reaches, as fractions of the frame's width. */
-const REACH_LEFT = 0.34;
-const REACH_RIGHT = 0.06;
-const SPAN = REACH_LEFT + REACH_RIGHT;
+/**
+ * Where it starts and stops emitting, as shares of the frame's height.
+ *
+ * This is the whole of the fix. A light with ends falls off radially past
+ * them, so the top and bottom of the frame go dark on their own and there is
+ * no rectangle. There is no light at all above 15%.
+ */
+const SEGMENT_TOP = 0.15;
+const SEGMENT_BOTTOM = 0.95;
 
-/** Where the slit sits inside that span, in the quad's own uv. */
-const SLIT_U = REACH_LEFT / SPAN;
-
-/** How much the wash weakens by the bottom of the wall. */
-const TAPER = 0.88;
+/**
+ * How much frame the geometry covers.
+ *
+ * Generously more than anything it lights, in every direction, so its own
+ * boundary can never be seen. The falloff is computed from frame coordinates
+ * rather than from the quad's own extent, so making it larger costs nothing
+ * but fill.
+ */
+const QUAD_W = 2.4;
+const QUAD_H = 2.6;
 
 /** How far the field is lit. Scaled by the visible width, like the shaft. */
 const POINT_FALLOFF_K = 548;
@@ -101,9 +111,12 @@ export default function HeroLamp() {
       uWall: { value: palette.wall ?? new THREE.Vector3() },
       uWash: { value: palette.wash ?? new THREE.Vector3() },
       uCore: { value: palette.core ?? new THREE.Vector3() },
-      uTaper: { value: TAPER },
-      uSlitU: { value: SLIT_U },
-      uSpan: { value: SPAN },
+      uAspect: { value: 1.6 },
+      uQuadW: { value: QUAD_W },
+      uQuadH: { value: isFloor ? 1 : QUAD_H },
+      uCrackX: { value: CRACK_AT },
+      uSegTop: { value: SEGMENT_TOP },
+      uSegBottom: { value: SEGMENT_BOTTOM },
       uFloor: { value: isFloor },
     }),
     [palette],
@@ -134,23 +147,24 @@ export default function HeroLamp() {
     const visibleW = 2 * half * aspect * depth;
     const visibleH = 2 * half * depth;
 
-    const slitX = (SLIT_AT * 2 - 1) * (visibleW / 2);
-    const quadW = SPAN * visibleW;
-    const quadH = visibleH * 1.04;
-    // The slit sits SLIT_U across the quad, so the quad's centre is offset.
-    const centreX = slitX - (SLIT_U - 0.5) * quadW;
+    const crackX = (CRACK_AT * 2 - 1) * (visibleW / 2);
+    // The hot core, in world space: 63% down the frame from the top.
+    const coreY = (0.5 - 0.63) * visibleH;
 
-    wallNode.position.set(centreX, 0, LAMP_Z);
-    wallNode.scale.set(quadW, quadH, 1);
+    // Centred on the frame, and much larger than it, so no edge can show.
+    wallNode.position.set(0, 0, LAMP_Z);
+    wallNode.scale.set(visibleW * QUAD_W, visibleH * QUAD_H, 1);
+    wallMaterial.current.uniforms.uAspect.value = aspect;
 
-    // The floor: the same curve read across a surface lying under the beam.
-    const floorDepth = visibleH * 0.9;
-    floorNode.position.set(centreX, -visibleH / 2, LAMP_Z + floorDepth * 0.15);
-    floorNode.scale.set(quadW, floorDepth, 1);
+    // The floor lies under the beam. Its own band fades well inside its edges.
+    const floorDepth = visibleH * 1.6;
+    floorNode.position.set(0, -visibleH / 2, LAMP_Z + floorDepth * 0.1);
+    floorNode.scale.set(visibleW * QUAD_W, floorDepth, 1);
+    floorMaterial.current.uniforms.uAspect.value = aspect;
 
     // The field reads the same source, so one lamp lights one room.
     const falloff = POINT_FALLOFF_K / (visibleW * visibleW);
-    LAMP_POSITION.set(slitX, visibleH * 0.12, LAMP_Z);
+    LAMP_POSITION.set(crackX, coreY, LAMP_Z);
     journey.lampPosition.copy(LAMP_POSITION);
     journey.lampFalloff = falloff;
     journey.lampTint = POINT_TINT;
@@ -189,9 +203,13 @@ export default function HeroLamp() {
     let right = -Infinity;
     let bottom = -Infinity;
     for (const [u, v] of CORNERS) {
+      // The lit region, not the geometry: the quad reaches far past anything
+      // it lights, and the palette exemption may only cover what is actually
+      // warm. Left of the crack the wash reaches a third of the width; right
+      // of it, almost nothing; and the segment's own ends bound it vertically.
       CORNER.set(
-        centreX + u * (quadW + reach),
-        v * (quadH + reach),
+        crackX + (u < 0 ? -(0.34 * visibleW + reach) : 0.07 * visibleW + reach),
+        coreY + v * (visibleH * (SEGMENT_BOTTOM - SEGMENT_TOP) + 2 * reach),
         LAMP_Z,
       ).project(state.camera);
       const x = ((CORNER.x + 1) / 2) * state.size.width;

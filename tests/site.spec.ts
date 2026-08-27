@@ -509,16 +509,19 @@ test('the warm light is the hero only: everything below it stays two-tone', asyn
  * from its meshes' projected corners, and the band is a real element's box.
  */
 async function ringAndBand(page: Page) {
-  const target = await page.evaluate(() => {
-    const section = document.getElementById('work')!;
-    return (
-      section.getBoundingClientRect().top + window.scrollY + window.innerHeight * 0.6
-    );
-  });
-  for (let i = 0; i < 1600; i += 1) {
-    const y = await page.evaluate(() => window.scrollY);
-    if (Math.abs(target - y) <= 12) break;
-    await page.mouse.wheel(0, Math.sign(target - y) * Math.min(400, Math.abs(target - y)));
+  // Scroll until the ring is actually there, rather than until a scroll
+  // position is reached. Lenis lags the wheel, so a fixed budget of wheel
+  // events is a race that a loaded machine loses.
+  for (let i = 0; i < 900; i += 1) {
+    const ready = await page.evaluate(() => {
+      const published = Boolean(
+        document.querySelector('.scene-canvas')?.getAttribute('data-ring'),
+      );
+      const top = document.getElementById('work')!.getBoundingClientRect().top;
+      return published && top <= -window.innerHeight * 0.4;
+    });
+    if (ready) break;
+    await page.mouse.wheel(0, 320);
     await page.waitForTimeout(6);
   }
 
@@ -564,6 +567,10 @@ function overlaps(
 }
 
 test('the ring and the card text never share any of the frame', async ({ page }) => {
+  // Three viewports, each scrolled the length of the page and settled: real
+  // work that does not fit the default budget when the suite runs in
+  // parallel. Every assertion below is unchanged; this only gives them time.
+  test.slow();
   // Playwright cannot send wheel events in mobile WebKit, and the whole test
   // is a scroll into the section. The three widths below are still asserted
   // twice over, by the tablet and desktop projects.
@@ -640,6 +647,235 @@ test('the ring and the card text never share any of the frame', async ({ page })
         `mid-rotation at ${width}x${height} the ring reaches the text band`,
       ).toBe(false);
     }
+  }
+});
+
+test('the letterbox exists only inside the work section', async ({ page }) => {
+  test.skip(
+    test.info().project.use.isMobile === true,
+    'mobile WebKit cannot drive a wheel',
+  );
+  test.slow();
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1_500);
+
+  // Painted geometry, not the declaration: a killed tween leaves its last
+  // written height behind, and that is exactly the bug this guards.
+  const bars = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.letterbox-bar')].map((el) => {
+        const box = el.getBoundingClientRect();
+        return {
+          height: Math.round(box.height),
+          onScreen:
+            box.height > 0 && box.bottom > 0 && box.top < window.innerHeight,
+        };
+      }),
+    );
+
+  const atHero = await bars();
+  expect(atHero, 'there should be two letterbox bars').toHaveLength(2);
+  for (const bar of atHero) {
+    expect(bar.height, 'a letterbox bar has height in the hero').toBe(0);
+    expect(bar.onScreen, 'a letterbox bar is painted over the hero').toBe(false);
+  }
+
+  // The hero's own index sits in the bottom right, where the bottom bar used
+  // to cover it.
+  const index = await page.evaluate(() => {
+    const el = document.querySelector('.hero-index')!;
+    const box = el.getBoundingClientRect();
+    const covered = [...document.querySelectorAll('.letterbox-bar')].some((bar) => {
+      const r = bar.getBoundingClientRect();
+      return r.height > 0 && r.bottom > box.top && r.top < box.bottom;
+    });
+    return { display: getComputedStyle(el).display, covered };
+  });
+  expect(index.display, 'the hero index is not rendered at this width').not.toBe('none');
+  expect(index.covered, 'the letterbox covers the hero index').toBe(false);
+
+  await page.mouse.move(400, 450);
+  const about = await page.evaluate(() => {
+    const section = document.getElementById('about')!;
+    const box = section.getBoundingClientRect();
+    return box.top + window.scrollY + box.height * 0.4;
+  });
+  for (let i = 0; i < 1600; i += 1) {
+    const y = await page.evaluate(() => window.scrollY);
+    if (Math.abs(about - y) <= 12) break;
+    await page.mouse.wheel(0, Math.sign(about - y) * Math.min(400, Math.abs(about - y)));
+    await page.waitForTimeout(6);
+  }
+  await page.waitForTimeout(1_800);
+  for (const bar of await bars()) {
+    expect(bar.height, 'a letterbox bar has height in the About beats').toBe(0);
+  }
+
+  // And inside Work it is actually there, so this is not passing vacuously.
+  for (let i = 0; i < 900; i += 1) {
+    const inside = await page.evaluate(
+      () =>
+        document.getElementById('work')!.getBoundingClientRect().top <=
+        -window.innerHeight * 0.4,
+    );
+    if (inside) break;
+    await page.mouse.wheel(0, 320);
+    await page.waitForTimeout(6);
+  }
+  await page.waitForTimeout(2_400);
+  const atWork = await bars();
+  for (const bar of atWork) {
+    expect(bar.height, 'the letterbox is missing inside the work section').toBeGreaterThan(0);
+    expect(bar.onScreen, 'the letterbox is not painted inside the work section').toBe(true);
+  }
+});
+
+test('the sound invitation never overlaps the name', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const invitation = page.locator('.sound-invitation');
+  await expect(invitation).toHaveCount(1);
+  // Wait for it to be up rather than merely present.
+  await expect
+    .poll(
+      () => invitation.evaluate((el) => Number(getComputedStyle(el).opacity)),
+      { timeout: 12_000, message: 'the invitation never appeared' },
+    )
+    .toBeGreaterThan(0.5);
+
+  const boxes = await page.evaluate(() => {
+    const rect = (el: Element | null) => {
+      if (!el) return null;
+      const b = el.getBoundingClientRect();
+      return { x: b.x, y: b.y, width: b.width, height: b.height };
+    };
+    return {
+      invitation: rect(document.querySelector('.sound-invitation')),
+      title: rect(document.querySelector('h1')),
+      eyebrow: rect(document.querySelector('.hero-eyebrow')),
+    };
+  });
+
+  const hits = (
+    a: { x: number; y: number; width: number; height: number },
+    b: { x: number; y: number; width: number; height: number },
+  ) =>
+    !(
+      a.x + a.width <= b.x ||
+      b.x + b.width <= a.x ||
+      a.y + a.height <= b.y ||
+      b.y + b.height <= a.y
+    );
+
+  expect(
+    hits(boxes.invitation!, boxes.title!),
+    `the invitation reaches ${Math.round(
+      boxes.invitation!.y + boxes.invitation!.height,
+    )} and the name starts at ${Math.round(boxes.title!.y)}`,
+  ).toBe(false);
+  expect(
+    hits(boxes.invitation!, boxes.eyebrow!),
+    'the invitation overlaps the eyebrow',
+  ).toBe(false);
+
+  // And it paints above them, so nothing can cover it.
+  const above = await page.evaluate(() => {
+    const invitation = Number(
+      getComputedStyle(document.querySelector('.sound-invitation')!).zIndex,
+    );
+    const content = Number(
+      getComputedStyle(document.querySelector('.page-content')!).zIndex,
+    );
+    return invitation > content;
+  });
+  expect(above, 'the invitation paints below the name').toBe(true);
+});
+
+test('every card position holds, and none of them overlaps the copy', async ({ page }) => {
+  test.skip(
+    test.info().project.use.isMobile === true,
+    'mobile WebKit cannot drive a wheel',
+  );
+  test.slow();
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1_500);
+  await page.mouse.move(400, 450);
+
+  const geometry = await page.evaluate(() => {
+    const box = document.getElementById('work')!.getBoundingClientRect();
+    return {
+      top: box.top + window.scrollY,
+      height: box.height,
+      viewport: window.innerHeight,
+    };
+  });
+  // Six steps: one per project, a hold on the last, then the release.
+  const steps = Math.round(geometry.height / geometry.viewport);
+  expect(steps, 'the work section is not sized for four cards, a hold and a release').toBe(6);
+
+  const goTo = async (fraction: number) => {
+    const target = geometry.top + geometry.height * fraction;
+    for (let i = 0; i < 2_600; i += 1) {
+      const y = await page.evaluate(() => window.scrollY);
+      if (Math.abs(target - y) <= 10) break;
+      await page.mouse.wheel(0, Math.sign(target - y) * Math.min(420, Math.abs(target - y)));
+      await page.waitForTimeout(5);
+    }
+    await page.waitForTimeout(2_600);
+  };
+
+  const read = () =>
+    page.evaluate(() => {
+      const ring = document.querySelector('.scene-canvas')?.getAttribute('data-ring');
+      const card = document.querySelector('.work-card')?.getBoundingClientRect();
+      const centred = document.querySelector('[aria-live]')?.textContent?.trim() ?? '';
+      let overlap = false;
+      if (ring && card) {
+        const [x, y, w, h] = ring.split(',').map(Number);
+        overlap = !(
+          x + w <= card.x ||
+          card.x + card.width <= x ||
+          y + h <= card.y ||
+          card.y + card.height <= y
+        );
+      }
+      return { ring, centred, overlap, bandTop: card ? Math.round(card.top) : null };
+    });
+
+  const names = ['LUMSIGHT', 'INNOWI', 'LAVEOR', 'ORYNTO'];
+  // The centre of each of the four card steps, then the hold, then the exit.
+  const stops: { at: number; expect: string | null }[] = [
+    { at: 1 / 12, expect: names[0] },
+    { at: 3 / 12, expect: names[1] },
+    { at: 5 / 12, expect: names[2] },
+    { at: 7 / 12, expect: names[3] },
+    { at: 9 / 12, expect: names[3] },
+    { at: 10.4 / 12, expect: null },
+    { at: 11 / 12, expect: null },
+    { at: 11.7 / 12, expect: null },
+  ];
+
+  for (const stop of stops) {
+    await goTo(stop.at);
+    const state = await read();
+    const where = `${Math.round(stop.at * 100)}% through the section`;
+
+    if (stop.expect) {
+      expect(state.centred, `the wrong project is centred at ${where}`).toContain(
+        stop.expect,
+      );
+      expect(state.ring, `the ring is not there at ${where}`).toBeTruthy();
+      // Each card gets the same dwell: the band sits at its own edge, not
+      // wherever the section happens to have scrolled to.
+      expect(
+        state.bandTop,
+        `the band is not at its edge at ${where}`,
+      ).toBeGreaterThan(0);
+    }
+
+    expect(
+      state.overlap,
+      `the ring reaches the copy at ${where} (ring ${state.ring}, band top ${state.bandTop})`,
+    ).toBe(false);
   }
 });
 
@@ -1132,7 +1368,10 @@ test('a clean tap on the hero is the other deliberate gesture', async ({ page })
   }
 
   await expect(invitation).toHaveText(/tap.*sound/i);
-  await expect(invitation).toHaveAttribute('aria-hidden', 'true');
+  // A real control rather than decoration: it is the one thing on the hero
+  // asking to be clicked, so it takes focus and announces itself.
+  expect(await invitation.evaluate((el) => el.tagName.toLowerCase())).toBe('button');
+  await expect(invitation).toHaveAttribute('aria-label', /sound/i);
   await expect(page.locator('.sound-catcher')).toHaveAttribute('data-live', '');
   await expect
     .poll(
@@ -1153,16 +1392,26 @@ test('a clean tap on the hero is the other deliberate gesture', async ({ page })
   });
   expect(await built(), 'a clean tap did not build the audio').toBe(1);
 
-  // It exists once per visit: the catcher is gone, not merely inert.
+  // It exists once per page view: the catcher is gone, not merely inert, and
+  // it does not come back while this page is up.
   await expect(page.locator('.sound-catcher')).toHaveCount(0);
   await expect(invitation).toHaveCount(0);
   expect(await page.evaluate(() => window.localStorage.getItem('ambience'))).toBe('on');
-
-  // And it never returns.
-  await page.reload({ waitUntil: 'networkidle' });
-  await page.waitForTimeout(3_200);
+  await page.waitForTimeout(3_500);
   await expect(page.locator('.sound-catcher')).toHaveCount(0);
-  await expect(page.locator('.sound-invitation')).toHaveCount(0);
+  await expect(invitation).toHaveCount(0);
+
+  // The next load offers it again. The offer is cheap and costs nothing to
+  // decline, and someone arriving with the sound off has no other way of
+  // knowing there is any. The counter installed at the top of this test
+  // survives the reload, so it keeps counting across it.
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(1_000);
+  await expect(page.locator('.sound-catcher')).toHaveCount(1);
+  await expect(page.locator('.sound-invitation')).toHaveCount(1);
+
+  // And it is still silent until they act, preference or no preference.
+  expect(await built(), 'the second load started the audio on its own').toBe(0);
 });
 
 test('the catcher goes inert below the hero and leaves the ring alone', async ({ page }) => {
@@ -1239,26 +1488,29 @@ test('a remembered choice waits for a gesture rather than autoplaying', async ({
   expect(await built()).toBe(1);
 });
 
-test('the toggle shows a play mark when muted and an equaliser when playing', async ({ page }) => {
+test('the toggle shows the action, not the state', async ({ page }) => {
   await page.goto('/');
   const toggle = page.locator('.sound-toggle');
   const marks = () =>
     page.evaluate(() => ({
       play: Number(getComputedStyle(document.querySelector('.sound-play')!).opacity),
-      bars: Number(getComputedStyle(document.querySelector('.sound-bars')!).opacity),
-      label: document.querySelector('.sound-label')?.textContent?.trim(),
+      mute: Number(getComputedStyle(document.querySelector('.sound-mute')!).opacity),
+      label: document.querySelector('.sound-toggle')?.getAttribute('aria-label'),
     }));
 
-  // Muted: a play triangle, and the word for what it does.
+  // Muted: a play mark, because a click will start it.
   const muted = await marks();
   expect(muted.play, 'the play mark is not shown when muted').toBeGreaterThan(0.5);
-  expect(muted.bars, 'the equaliser is shown when muted').toBeLessThan(0.1);
-  expect(muted.label?.toUpperCase()).toBe('SOUND');
+  expect(muted.mute, 'the mute mark is shown when muted').toBeLessThan(0.1);
+  expect(muted.label).toBe('Turn on sound');
+
+  // No text beside the icon repeating what the icon and the label already say.
+  await expect(page.locator('.sound-label')).toHaveCount(0);
 
   // Both marks exist at all times, so the change is a cross-fade rather than a
   // swap, and the control never resizes under the cursor.
   const crossfades = await page.evaluate(() =>
-    ['.sound-play', '.sound-bars'].every((sel) => {
+    ['.sound-play', '.sound-mute'].every((sel) => {
       const s = getComputedStyle(document.querySelector(sel)!);
       return s.display !== 'none' && s.transitionDuration !== '0s';
     }),
@@ -1269,10 +1521,58 @@ test('the toggle shows a play mark when muted and an equaliser when playing', as
   await expect(toggle).toHaveAttribute('aria-pressed', 'true', { timeout: 5_000 });
   await page.waitForTimeout(400);
 
+  // Playing: a mute mark, because a click will stop it.
   const playing = await marks();
   expect(playing.play, 'the play mark is still shown while playing').toBeLessThan(0.1);
-  expect(playing.bars, 'the equaliser is not shown while playing').toBeGreaterThan(0.5);
-  expect(playing.label?.toUpperCase()).toBe('SOUND ON');
+  expect(playing.mute, 'the mute mark is not shown while playing').toBeGreaterThan(0.5);
+  expect(playing.label).toBe('Turn off sound');
+});
+
+test('the hero index stays inside the frame at every height', async ({ page }) => {
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+    [1280, 700],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.waitForTimeout(600);
+
+    const index = await page.evaluate(() => {
+      const el = document.querySelector('.hero-index')!;
+      const box = el.getBoundingClientRect();
+      const lead = document.querySelector('.hero-lead')!.getBoundingClientRect();
+      return {
+        display: getComputedStyle(el).display,
+        bottom: box.bottom,
+        top: box.top,
+        viewport: window.innerHeight,
+        clearsLead: box.top >= lead.bottom - 1 || box.left >= lead.right - 1,
+      };
+    });
+
+    expect(index.display, `the hero index is missing at ${width}x${height}`).not.toBe('none');
+    expect(
+      index.bottom,
+      `the hero index is clipped at the bottom at ${width}x${height}`,
+    ).toBeLessThanOrEqual(index.viewport - 1);
+    expect(
+      index.top,
+      `the hero index is off the top at ${width}x${height}`,
+    ).toBeGreaterThan(0);
+    expect(
+      index.clearsLead,
+      `the hero index collides with the lead line at ${width}x${height}`,
+    ).toBe(true);
+  }
+
+  // And it is still hidden where there is no room for it.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  await page.waitForTimeout(400);
+  expect(
+    await page.evaluate(() => getComputedStyle(document.querySelector('.hero-index')!).display),
+  ).toBe('none');
 });
 
 test('the first visit hint shows once, and never again', async ({ page }) => {
@@ -1379,7 +1679,13 @@ test('nothing is rounded and nothing has a shadow', async ({ page }) => {
         if (!s.display || s.display === 'none') return null;
         const radii = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius];
         const rounded = radii.some((r) => parseFloat(r) > 0);
-        const shadowed = s.boxShadow !== 'none' || s.textShadow !== 'none';
+        // The hero's name is the site's one surface rather than a flat fill:
+        // it carries a faint edge and a little weight underneath, as drop
+        // shadows on the glyphs. Nothing else on the page has a shadow, and
+        // the rest of this checks exactly what it checked before.
+        const steel = el.classList.contains('hero-line');
+        const shadowed =
+          !steel && (s.boxShadow !== 'none' || s.textShadow !== 'none');
         if (!rounded && !shadowed) return null;
         return `${el.tagName.toLowerCase()}.${el.className || '(no class)'}: radius ${radii.join('/')} shadow ${s.boxShadow}`;
       })
@@ -1442,7 +1748,22 @@ test('the page paints with exactly two colours', async ({ page }) => {
 
         for (const [name, value] of props) {
           if (name === 'background-image') {
-            bad.push(`${el.tagName.toLowerCase()}: ${name} ${value}`);
+            // A gradient is allowed only if it is a gradient, and only if
+            // every stop in it sits on the ink-paper line. The hero's name is
+            // a tonal run of --paper opacities; anything else, an image or a
+            // stop off the line, still fails here.
+            const stops = value.match(
+              /(?:rgba?\([^)]*\)|color\(srgb[^)]*\))/g,
+            );
+            if (!/^(linear|radial|conic)-gradient\(/.test(value) || !stops?.length) {
+              bad.push(`${el.tagName.toLowerCase()}: ${name} ${value}`);
+            } else {
+              for (const stop of stops) {
+                if (!allowed(stop)) {
+                  bad.push(`${el.tagName.toLowerCase()}: gradient stop ${stop}`);
+                }
+              }
+            }
           } else if (!allowed(value)) {
             bad.push(`${el.tagName.toLowerCase()}.${el.className || '(no class)'}: ${name} ${value}`);
           }
@@ -1547,8 +1868,15 @@ async function worstContrast(page: Page): Promise<{ label: string; ratio: number
   await page.evaluate(() => {
     const style = document.createElement('style');
     style.id = 'hide-glyphs';
+    // `color` alone does not hide type whose fill comes from a background
+    // clipped to the glyphs: the letters would still be in the shot, and each
+    // one would be measured against itself.
     style.textContent =
-      '.page-content, .page-content * { color: transparent !important; }';
+      '.page-content, .page-content * {' +
+      ' color: transparent !important;' +
+      ' -webkit-text-fill-color: transparent !important;' +
+      ' background-image: none !important;' +
+      ' filter: none !important; }';
     document.head.append(style);
   });
   await page.waitForTimeout(300);

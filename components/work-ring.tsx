@@ -82,6 +82,17 @@ const NEIGHBOUR_X = PLANE_W * 1.05 + (PLANE_W / 2) * Math.cos(NEIGHBOUR_TILT);
 const NEIGHBOUR_Z =
   -0.6 * PLANE_W - (PLANE_W / 2) * Math.sin(NEIGHBOUR_TILT);
 
+/**
+ * When the planes go, as fractions of the distance the camera holds them at.
+ *
+ * Full presence while it is holding, then out over the first stretch of the
+ * approach, so they are gone well before the camera is close enough for them
+ * to fill the frame. Fractions rather than world units because the holding
+ * distance is itself computed from the frame's shape.
+ */
+const RING_FADE_FROM = 0.9;
+const RING_FADE_TO = 0.55;
+
 /** Kept inside the point shell, which spans 3 to 23 units in front of the station. */
 const RING_DISTANCE_MIN = 6;
 const RING_DISTANCE_MAX = 21;
@@ -287,12 +298,30 @@ export default function WorkRing({ reduced }: { reduced: boolean }) {
     // The ring only exists where it is the subject. Without this the planes are
     // still in the scene 44 units behind the hero, painting faint rectangles
     // over the point field from the very first screen.
-    const presence = journey.gather;
-    const present = presence > 0.01;
-
+    //
+    // It also goes as the section releases: the camera's path from station 3
+    // to station 4 runs through where the planes hang, so without this it
+    // flies through them and they fill the frame on the way out, over the copy
+    // that is still in the band.
     const camera = state.camera as THREE.PerspectiveCamera;
     const aspect = state.size.width / state.size.height;
     const ringZ = WORK_STATION_Z - ringDistance(aspect, camera.fov);
+
+    // Gone before the camera can reach it. The path from station 3 to station 4
+    // runs through where the planes hang, so without this the camera flies
+    // through them on the way out and they fill the frame over the copy that
+    // is still in the band. Keyed to the camera's own distance rather than to
+    // a scroll fraction, because the camera is damped and a fraction is a
+    // frame or two out of phase with where it actually is.
+    const holdAt = WORK_STATION_Z - ringZ;
+    const approach = THREE.MathUtils.clamp(
+      ((camera.position.z - ringZ) / holdAt - RING_FADE_TO) /
+        (RING_FADE_FROM - RING_FADE_TO),
+      0,
+      1,
+    );
+    const presence = journey.gather * approach;
+    const present = presence > 0.01;
 
     /*
      * Put the ring's projected centre where the band wants it, rather than

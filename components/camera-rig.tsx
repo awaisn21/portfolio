@@ -89,7 +89,12 @@ export const WORK_STATION_Z = STATION_Z[2];
  * of it, because the ring is the thing being read and a camera moving past it
  * would take it away.
  */
-const HOLD = [0.35, 0, 0.82];
+/**
+ * Work holds for five of its six steps: four cards and then a hold on the
+ * last one. Only the sixth releases the camera, so the ring's last rotation
+ * and the section's exit are sequential rather than simultaneous.
+ */
+const HOLD = [0.35, 0, 5 / 6];
 
 /** The window in which the points gather into the ring's shell. */
 const GATHER_FROM = 0.82;

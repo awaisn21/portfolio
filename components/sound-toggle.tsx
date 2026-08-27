@@ -27,7 +27,6 @@ import { ringStore } from "@/components/work-ring";
 const STORAGE_KEY = "ambience";
 /** Stored alongside the preference, so the hint is shown once per device. */
 const HINT_KEY = "ambience-hint";
-const BARS = [0, 1, 2, 3];
 
 /** The hint waits for the page to settle, holds, and goes. */
 const HINT_DELAY = 2000;
@@ -58,6 +57,11 @@ const noSubscription = () => () => {};
 /**
  * Whether this reader is owed the invitation at all.
  *
+ * Every visit, not once per device: the offer is cheap, it costs nothing to
+ * decline, and someone arriving with the sound off has no other way of knowing
+ * there is any. It is withdrawn only while the sound is already playing, and
+ * under reduced motion, where there is no pulse and no catcher.
+ *
  * Read through `useSyncExternalStore` rather than an effect so the server and
  * the first hydrating render both say no, and the browser's answer arrives
  * without a second state write.
@@ -65,10 +69,7 @@ const noSubscription = () => () => {};
 function useInvitationOffered(): boolean {
   return useSyncExternalStore(
     noSubscription,
-    () =>
-      recall(HINT_KEY) !== "seen" &&
-      recall(STORAGE_KEY) === null &&
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     () => false,
   );
 }
@@ -88,7 +89,9 @@ export default function SoundToggle() {
   const offered = useInvitationOffered();
   const [taken, setTaken] = useState(false);
   const [invitationVisible, setInvitationVisible] = useState(false);
-  const inviting = offered && !taken;
+  // Within a page view it goes on first use and does not come back; the next
+  // load offers it again.
+  const inviting = offered && !taken && !playing;
   const ambience = useRef<Ambience | null>(null);
 
   /** Built on first use, never at module scope and never on mount. */
@@ -104,7 +107,7 @@ export default function SoundToggle() {
 
   const toggle = useCallback(async () => {
     // The hint and the invitation have both served their purpose the moment
-    // the button is used.
+    // the button is used. Only the hint is remembered across visits.
     setHint(false);
     setTaken(true);
     setInvitationVisible(false);
@@ -173,8 +176,8 @@ export default function SoundToggle() {
   }, [inviting]);
 
   const accept = useCallback(async () => {
-    // The catcher exists once per visit. It goes before the audio starts, so
-    // there is no window in which a second tap could reach it.
+    // The catcher exists once per page view. It goes before the audio starts,
+    // so there is no window in which a second tap could reach it.
     setTaken(true);
     setInvitationVisible(false);
     setHint(false);
@@ -226,21 +229,17 @@ export default function SoundToggle() {
         type="button"
         className="sound-toggle"
         aria-pressed={playing}
-        aria-label={playing ? "Turn ambient sound off" : "Turn ambient sound on"}
+        aria-label={playing ? "Turn off sound" : "Turn on sound"}
         onClick={() => void toggle()}
       >
         {/* Both marks are always present and cross-fade between them, so the
             control never swaps or jumps. */}
+        {/* The icon says what a click will do, not what is currently true.
+            The name for that is the aria-label, so there is no text beside it
+            repeating the same thing. */}
         <span className="sound-mark" aria-hidden="true">
           <span className="sound-play" />
-          <span className="sound-bars">
-            {BARS.map((bar) => (
-              <span className="sound-bar" key={bar} data-bar={bar} />
-            ))}
-          </span>
-        </span>
-        <span className="sound-label" aria-hidden="true">
-          {playing ? "Sound on" : "Sound"}
+          <span className="sound-mute" />
         </span>
       </button>
 
@@ -331,14 +330,22 @@ function HeroInvitation({
           down.current = null;
         }}
       />
-      <p
+      {/*
+        A real button rather than a decorated paragraph. It is the one thing on
+        the hero asking to be clicked, so it takes focus, takes Enter and Space
+        natively, and carries the site's own focus ring without simulating one.
+      */}
+      <button
+        type="button"
         className="sound-invitation"
         data-shown={visible && inHero ? "" : undefined}
-        aria-hidden="true"
+        aria-label="Turn ambient sound on"
+        onClick={onAccept}
       >
+        <span className="sound-invitation-mark" aria-hidden="true" />
         <span className="sound-invitation-full">Tap anywhere to turn on sound</span>
         <span className="sound-invitation-short">Tap for sound</span>
-      </p>
+      </button>
     </>
   );
 }

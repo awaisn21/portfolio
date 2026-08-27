@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { journey } from "@/components/camera-rig";
-import { gsap, useIsomorphicLayoutEffect } from "@/lib/gsap";
+import { gsap, ScrollTrigger, useIsomorphicLayoutEffect } from "@/lib/gsap";
 import WorkList, { PROJECTS } from "@/components/work-list";
 import { ringStore } from "@/components/work-ring";
 
@@ -34,6 +34,15 @@ const FLICK_GAIN = 0.18;
 
 /** How long a horizontal wheel gesture may pause before it counts as ended. */
 const GESTURE_END = 120;
+
+/**
+ * How many viewports the section is, counted in steps.
+ *
+ * One per project, then a hold where nothing moves and the last project is
+ * simply presented, then the release. Kept in step with `--work-steps` in
+ * `app/globals.css`, which sets the section's height from the same number.
+ */
+const WORK_STEPS = PROJECTS.length + 2;
 
 const COMPACT_QUERY = "(max-width: 767px)";
 const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
@@ -177,9 +186,12 @@ export default function Work() {
     let last = -1;
     let frame = 0;
     const watch = () => {
+      // The last project stays centred through the hold and the release, so
+      // it is presented exactly the way the other three are before the camera
+      // moves on.
       const index = Math.min(
         PROJECTS.length - 1,
-        Math.floor(journey.work * PROJECTS.length),
+        Math.floor(journey.work * WORK_STEPS),
       );
       if (index !== last) {
         last = index;
@@ -231,6 +243,10 @@ export default function Work() {
       {
         height: "0vh",
         ease: "none",
+        // Without this the exit tween writes its own start value the moment it
+        // is created, so the bars are 6vh tall from the top of the document:
+        // the two tweens fight over one property and the later one wins.
+        immediateRender: false,
         scrollTrigger: {
           trigger: section,
           start: "bottom bottom",
@@ -249,6 +265,20 @@ export default function Work() {
       gsap.set(bars, { clearProps: "height" });
     };
   }, [reduced]);
+
+  /* --- The section's height is decided after hydration. ------------------- */
+
+  useIsomorphicLayoutEffect(() => {
+    /*
+     * Stacked, the section drops from six viewports to the height of its four
+     * cards. The media queries that decide that only resolve on the client, so
+     * the document is several thousand pixels shorter than it was when the
+     * scroll triggers took their measurements. Left alone they keep scrubbing
+     * against the taller page and the last third of every scrubbed timeline —
+     * the rail included — is unreachable.
+     */
+    ScrollTrigger.refresh();
+  }, [compact, reduced]);
 
   /* --- The copy cross-fades as the centre card changes. ------------------- */
 
