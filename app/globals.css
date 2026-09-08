@@ -336,7 +336,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Custom cursor — dot (native speed) + ring (lerp follow).
+   Custom cursor — single ring, native speed, no lag.
    Only visible on pointer-fine (mouse) devices; touch falls back to native.
    -------------------------------------------------------------------------- */
 
@@ -345,51 +345,31 @@
     cursor: none !important;
   }
 
-  .cursor-dot,
   .cursor-ring {
     position: fixed;
     top: 0;
     left: 0;
+    width: 24px;
+    height: 24px;
+    /* Offset so ring centre is the hot-spot. */
+    margin: -12px 0 0 -12px;
+    border: 1px solid var(--paper);
+    border-radius: 50%;
+    opacity: 0.6;
     pointer-events: none;
     z-index: var(--z-cursor);
-    border-radius: 50%;
-    /* GPU layer so transform doesn't repaint. */
     will-change: transform;
-    /* Start off-screen until first mousemove. */
     transform: translate(-100px, -100px);
-  }
-
-  .cursor-dot {
-    width: 6px;
-    height: 6px;
-    background: var(--paper);
-    /* Offset by half so the dot's centre is the hot-spot. */
-    margin: -3px 0 0 -3px;
-    transition: opacity 0.15s ease;
-  }
-
-  .cursor-dot--hidden {
-    opacity: 0;
-  }
-
-  .cursor-ring {
-    width: 28px;
-    height: 28px;
-    border: 1.5px solid var(--paper);
-    opacity: 0.5;
-    margin: -14px 0 0 -14px;
-    transition: transform 0s, width 0.2s ease, height 0.2s ease,
-      opacity 0.2s ease, border-color 0.2s ease;
+    /* Only size/opacity animate — transform is driven directly by JS. */
+    transition: width 0.18s ease, height 0.18s ease,
+      margin 0.18s ease, opacity 0.18s ease;
   }
 
   .cursor-ring--hover {
-    width: 48px;
-    height: 48px;
-    opacity: 0.35;
-    margin: -24px 0 0 -24px;
-    /* Override the transition shorthand so width/height still animate. */
-    transition: width 0.2s ease, height 0.2s ease, opacity 0.2s ease,
-      margin 0.2s ease;
+    width: 40px;
+    height: 40px;
+    margin: -20px 0 0 -20px;
+    opacity: 0.3;
   }
 }
 
