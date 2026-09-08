@@ -32,13 +32,6 @@ const INDEX = [
   { number: "03", name: "Contact" },
 ];
 
-const RISE = {
-  yPercent: 110,
-  duration: 1.1,
-  ease: "power3.out",
-  stagger: 0.08,
-};
-
 export default function Hero() {
   const rootRef = useRef<HTMLElement>(null);
 
@@ -48,7 +41,28 @@ export default function Hero() {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const context = gsap.context(() => {
-      gsap.from(".hero-line", RISE);
+      const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+
+      // 1. Eyebrow fades in.
+      tl.from(".hero-eyebrow", { opacity: 0, duration: 0.5 })
+        // 2. Name lines rise out of their masks — slight overlap with eyebrow.
+        .from(
+          ".hero-line",
+          { yPercent: 110, duration: 1.1, stagger: 0.08 },
+          "-=0.2",
+        )
+        // 3. Lead fades up once the name is mostly settled.
+        .from(
+          ".hero-lead",
+          { opacity: 0, y: 10, duration: 0.7 },
+          "-=0.4",
+        )
+        // 4. Index fades in last, staggered per item.
+        .from(
+          ".hero-index li",
+          { opacity: 0, y: 8, duration: 0.5, stagger: 0.07 },
+          "-=0.3",
+        );
     }, root);
 
     return () => context.revert();
