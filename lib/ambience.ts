@@ -113,7 +113,7 @@ const DEPTH_GLIDE = 0.5;
 
 /** The tick played when the ring settles on a new card. */
 const TICK_HZ = 1320;
-const TICK_GAIN = 0.05;
+const TICK_GAIN = 0.14;
 const TICK_DECAY = 0.22;
 
 const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
@@ -517,8 +517,8 @@ export function createAmbience(): Ambience {
       envelope.gain.exponentialRampToValueAtTime(0.0001, now + TICK_DECAY);
 
       ping.connect(envelope);
-      // Through the same filter and the same room, so it belongs here.
-      envelope.connect(filter);
+      // Bypass the filter so the tick cuts through at all scroll depths.
+      envelope.connect(graph.master);
       ping.start(now);
       ping.stop(now + TICK_DECAY + 0.05);
     },
