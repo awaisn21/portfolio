@@ -340,7 +340,7 @@ export default function CameraRig({
       journey.inversion = station === 3 ? 1 : 0;
       // Reduced motion: full strength at the hero, off everywhere else. No
       // flicker, no drift, no animation of any kind.
-      journey.lamp = 0; // lamp disabled
+      journey.lamp = station === 0 ? 1 : 0;
       journey.work = station >= 2 ? 0.5 : 0;
       journey.velocity = 0;
       journey.pointer.set(0, 0, -1000);
@@ -365,7 +365,10 @@ export default function CameraRig({
     const depart = clamp01((heroFraction - DEPART) / (1 - DEPART));
     journey.resolve = clamp01(heroFraction / DEPART);
     journey.delaminate = depart;
-    journey.lamp = 0; // lamp disabled
+    journey.lamp =
+      progress > marks[1]
+        ? 0
+        : 1 - clamp01((heroFraction - LAMP_HOLD) / (LAMP_OUT - LAMP_HOLD));
 
     // Where the camera wants to be: piecewise between the four stations, each
     // segment holding at its station before departing for the next.

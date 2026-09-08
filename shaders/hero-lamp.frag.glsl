@@ -124,7 +124,7 @@ void main() {
 
   // Signed, so the left and right branches of the measured curve survive being
   // read radially.
-  float signed = fx <= uCrackX ? d : -d;
+  float signed = fx >= uCrackX ? d : -d;
 
   float lum;
   if (uFloor > 0.5) {
