@@ -52,18 +52,38 @@ export default function WorkModal({ project, onClose }: WorkModalProps) {
           ✕
         </button>
 
-        {/* Title only — meta is already on the card */}
+        {/* Title */}
         <h2 className="wm-title">{project.name}</h2>
 
-        {/* Deeper paragraph: how it was built, what was hard */}
-        <p className="wm-detail">{project.detail}</p>
-
-        {/* Short highlights — facts that didn't fit the card */}
-        <ul className="wm-highlights">
-          {project.highlights.map((h) => (
-            <li key={h}>{h}</li>
-          ))}
-        </ul>
+        {/* Structured brief */}
+        <dl className="wm-brief">
+          <div className="wm-row">
+            <dt>ROLE</dt>
+            <dd>{project.role}</dd>
+          </div>
+          <div className="wm-row">
+            <dt>PROBLEM</dt>
+            <dd>{project.problem}</dd>
+          </div>
+          <div className="wm-row">
+            <dt>BUILT</dt>
+            <dd>{project.built}</dd>
+          </div>
+          <div className="wm-row">
+            <dt>STACK</dt>
+            <dd className="wm-stack">
+              {project.stack.map((t) => (
+                <span key={t} className="wm-tag">{t}</span>
+              ))}
+            </dd>
+          </div>
+          {project.figures ? (
+            <div className="wm-row">
+              <dt>IMPACT</dt>
+              <dd>{project.figures}</dd>
+            </div>
+          ) : null}
+        </dl>
 
         {/* Footer CTA */}
         <div className="wm-footer">
