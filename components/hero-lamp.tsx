@@ -27,7 +27,7 @@ import vertexShader from "@/shaders/hero-lamp.vert.glsl";
 const LAMP_Z = 0.8;
 
 /** Where the crack stands across the frame. */
-const CRACK_AT = 0.13;
+const CRACK_AT = 0.87;
 
 /**
  * Where it starts and stops emitting, as shares of the frame's height.
@@ -208,7 +208,7 @@ export default function HeroLamp() {
       // warm. Left of the crack the wash reaches a third of the width; right
       // of it, almost nothing; and the segment's own ends bound it vertically.
       CORNER.set(
-        crackX + (u > 0 ? (0.34 * visibleW + reach) : -(0.07 * visibleW + reach)),
+        crackX + (u < 0 ? -(0.34 * visibleW + reach) : 0.07 * visibleW + reach),
         coreY + v * (visibleH * (SEGMENT_BOTTOM - SEGMENT_TOP) + 2 * reach),
         LAMP_Z,
       ).project(state.camera);
