@@ -49,7 +49,7 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: "laveor",
     name: "LAVEOR",
-    meta: "2026 / FOUNDER / REACT, VITE, SHOPIFY HEADLESS",
+    meta: "2026 / CO-FOUNDER / REACT, VITE, SHOPIFY HEADLESS",
     description:
       "A premium leather goods brand on custom headless commerce. Shopify runs the backend, the storefront is a single-page React app built for a minimal, editorial shopping experience.",
     figures: "2 PRODUCTS / 8 VARIANTS LIVE",
