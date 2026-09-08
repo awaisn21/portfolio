@@ -14,7 +14,7 @@ import { ImageResponse } from "next/og";
 import { profile } from "@/lib/content";
 import { token } from "@/lib/tokens";
 
-export const alt = `${profile.name} — portfolio`;
+export const alt = `${profile.name} / portfolio`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -88,7 +88,7 @@ export default function Image() {
             fontFamily: "system-ui, sans-serif",
           }}
         >
-          I ship complete products end to end, not class assignments.
+          I build and ship complete products, from idea to production.
         </p>
       </div>
     ),

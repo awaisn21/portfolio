@@ -50,9 +50,9 @@ export const PROJECTS: readonly Project[] = [
     href: "https://lumsight.me",
     linkLabel: "lumsight.me",
     detail:
-      "LUMS has no official course feedback system — enrollment decisions live in Facebook comment threads. I seeded the initial dataset by parsing those posts, normalising them into structured records, then opened submissions to the student body. Search runs on Supabase full-text with weighted ranking across course name, instructor, and review body. The whole thing is community-driven with no admin layer; every decision was about removing friction between a student and the review they needed.",
+      "LUMS has no official course feedback system. Enrollment decisions live in Facebook comment threads. I seeded the initial dataset by parsing those posts, normalising them into structured records, then opened submissions to the student body. Search runs on Supabase full-text with weighted ranking across course name, instructor, and review body. The whole thing is community-driven with no admin layer; every decision was about removing friction between a student and the review they needed.",
     highlights: [
-      "Sole builder — data pipeline, backend, and frontend",
+      "Sole builder: data pipeline, backend, and frontend",
       "Full-text search returning results in under 200 ms",
       "Fills a gap LUMS administration never addressed",
     ],
@@ -67,9 +67,9 @@ export const PROJECTS: readonly Project[] = [
     href: "https://laveor.com",
     linkLabel: "laveor.com",
     detail:
-      "Shopify handles inventory, checkout, and fulfilment — nothing visible comes from it. The storefront is built against the Storefront API: custom cart, variant picker, product pages, all in React. The constraint was editorial pace at commerce speed: no layout shift on navigation, instant variant switching, a checkout flow that doesn't interrupt the visual language. Every pixel is ours.",
+      "Shopify handles inventory, checkout, and fulfilment. Nothing visible comes from it. The storefront is built against the Storefront API: custom cart, variant picker, product pages, all in React. The constraint was editorial pace at commerce speed: no layout shift on navigation, instant variant switching, a checkout flow that doesn't interrupt the visual language. Every pixel is ours.",
     highlights: [
-      "Headless — Shopify runs the backend, we own every rendered pixel",
+      "Headless: Shopify runs the backend, we own every rendered pixel",
       "Custom cart with optimistic UI and instant variant updates",
       "Live with real orders from day one",
     ],
@@ -83,10 +83,10 @@ export const PROJECTS: readonly Project[] = [
     href: "https://isoweb.innowi.com",
     linkLabel: "isoweb.innowi.com",
     detail:
-      "Built solo during an internship. The hard problem was pricing integrity: a signed contract has to reflect exactly what the partner saw at approval — future price changes can never retroactively alter it. I solved this with snapshots: every line item is captured and frozen the moment the partner submits. The rest of the flow — quote configuration, PandaDoc e-signature handoff, role-gated access by partner tier — came together around that constraint.",
+      "Built solo during an internship. The hard problem was pricing integrity: a signed contract has to reflect exactly what the partner saw at approval. Future price changes can never retroactively alter it. I solved this with snapshots: every line item is captured and frozen the moment the partner submits. Quote configuration, PandaDoc e-signature handoff, and role-gated access by partner tier all came together around that constraint.",
     highlights: [
       "Replaced a manual spreadsheet-and-email quoting process end-to-end",
-      "Price snapshots locked at approval — retroactive changes can't touch signed deals",
+      "Price snapshots locked at approval; retroactive changes can't touch signed deals",
       "Quote-to-e-signature in a single session via PandaDoc",
     ],
   },
@@ -99,7 +99,7 @@ export const PROJECTS: readonly Project[] = [
     figures: "2 ECOSYSTEMS INTEGRATED",
     linkLabel: "IN BUILD",
     detail:
-      "Connects to Gmail and Outlook over OAuth, syncs continuously, and runs each message through a Groq Llama 3.3 classification pipeline. The output is one structured daily briefing: deadlines surfaced, threads grouped, noise stripped. The real work is prompt engineering — getting consistent, structured JSON from a chat model at inbox scale without fine-tuning. The goal is an agent you forget about until it tells you something that matters.",
+      "Connects to Gmail and Outlook over OAuth, syncs continuously, and runs each message through a Groq Llama 3.3 classification pipeline. The output is one structured daily briefing: deadlines surfaced, threads grouped, noise stripped. The real work is prompt engineering: getting consistent, structured JSON from a chat model at inbox scale without fine-tuning. The goal is an agent you forget about until it tells you something that matters.",
     highlights: [
       "Gmail and Outlook both integrated via OAuth",
       "LLM classification prompt-engineered for structured output at scale",
