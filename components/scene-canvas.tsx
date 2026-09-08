@@ -22,7 +22,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import CameraRig from "@/components/camera-rig";
-import HeroLamp from "@/components/hero-lamp";
+// import HeroLamp from "@/components/hero-lamp"; // disabled
 import PointField from "@/components/point-field";
 import WorkRing from "@/components/work-ring";
 
@@ -179,7 +179,7 @@ export default function SceneCanvas({ lost = false }: { lost?: boolean }) {
         {/* The one warm source, and the one place colour exists outside the
             project planes. It is mounted before the field so the field reads
             its position on the same frame it is written. */}
-        <HeroLamp />
+        {/* <HeroLamp /> */}
         <PointField
           columns={grid.columns}
           rows={grid.rows}
