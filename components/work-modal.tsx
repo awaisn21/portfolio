@@ -3,8 +3,9 @@
 /**
  * Project detail modal — opens from the floating CTA in work.tsx.
  *
- * Full-viewport overlay, dark, no chrome. Press Escape or click the backdrop
- * to close. Body scroll is locked while open.
+ * Deliberately does not repeat the card copy. The card shows the one-liner
+ * and the figures. The modal goes one layer deeper: the how, the decisions,
+ * what was hard, and a handful of facts worth clicking for.
  */
 
 import { useEffect } from "react";
@@ -51,16 +52,18 @@ export default function WorkModal({ project, onClose }: WorkModalProps) {
           ✕
         </button>
 
-        {/* Header */}
-        <p className="wm-eyebrow">{project.meta}</p>
+        {/* Title only — meta is already on the card */}
         <h2 className="wm-title">{project.name}</h2>
 
-        {/* Body */}
-        <p className="wm-description">{project.description}</p>
+        {/* Deeper paragraph: how it was built, what was hard */}
+        <p className="wm-detail">{project.detail}</p>
 
-        {project.figures ? (
-          <p className="wm-figures">{project.figures}</p>
-        ) : null}
+        {/* Short highlights — facts that didn't fit the card */}
+        <ul className="wm-highlights">
+          {project.highlights.map((h) => (
+            <li key={h}>{h}</li>
+          ))}
+        </ul>
 
         {/* Footer CTA */}
         <div className="wm-footer">
