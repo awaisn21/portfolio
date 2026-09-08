@@ -1080,24 +1080,57 @@
   color: var(--ink-faint);
 }
 
-.contact-email {
-  display: block;
+.contact-headline {
+  margin: 0;
   font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
-  font-weight: 600;
-  font-size: clamp(1.6rem, 6.5vw, 6rem);
+  font-weight: 800;
+  font-size: clamp(2.5rem, 7vw, 7rem);
   line-height: var(--leading-display);
   letter-spacing: -0.04em;
   color: var(--ink);
-  text-decoration: none;
-  /* The address is one word to a browser, and at 6.5vw it is wider than a
-     narrow frame. It breaks at the @ rather than mid-word. */
+}
+
+/* Button reset — styled to look like the former <a>. */
+.contact-email {
+  display: block;
+  position: relative;
+  width: fit-content;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  font-size: clamp(1.1rem, 4vw, 3.5rem);
+  line-height: var(--leading-display);
+  letter-spacing: -0.03em;
+  color: var(--ink);
   overflow-wrap: anywhere;
+  opacity: 0.6;
   transition: opacity 200ms var(--ease-out, linear);
 }
 
 .contact-email:hover,
 .contact-email:focus-visible {
-  opacity: 0.55;
+  opacity: 1;
+}
+
+/* "Copy" / "Copied" pill that appears beside the address. */
+.contact-copied {
+  display: inline-block;
+  margin-left: 0.6em;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  font-weight: 400;
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  opacity: 0.45;
+  vertical-align: middle;
+  transition: opacity 150ms ease;
+}
+
+.contact-email:hover .contact-copied {
+  opacity: 0.7;
 }
 
 .contact-handles {

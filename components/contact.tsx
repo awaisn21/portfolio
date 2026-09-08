@@ -20,7 +20,7 @@
  * could not clear.
  */
 
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { gsap, ScrollTrigger, useIsomorphicLayoutEffect } from "@/lib/gsap";
 import { INVERSION_FROM, INVERSION_TO } from "@/components/camera-rig";
 
@@ -78,6 +78,14 @@ const TYPE_TO = 0.74;
 export default function Contact() {
   const sectionRef = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
+  const [copied, setCopied] = useState(false);
+
+  const copyEmail = useCallback(() => {
+    navigator.clipboard.writeText(EMAIL).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  }, []);
 
   useIsomorphicLayoutEffect(() => {
     const section = sectionRef.current;
@@ -144,13 +152,23 @@ export default function Contact() {
         <div className="contact-inner shell">
           <p className="contact-eyebrow">04 / Contact</p>
 
-          {/* One string to a reader and to a crawler; two boxes to a
-              browser, so it breaks at the @ under 900px rather than
-              shrinking or overflowing. */}
-          <a className="contact-email" href={`mailto:${EMAIL}`}>
+          <p className="contact-headline">Let&rsquo;s talk.</p>
+
+          {/* Click copies the address; the label flips to "Copied" for 1.8s.
+              Two spans let the browser break at the @ on narrow viewports
+              rather than mid-word. */}
+          <button
+            className="contact-email"
+            onClick={copyEmail}
+            aria-label={copied ? "Email copied" : "Copy email address"}
+            type="button"
+          >
             <span className="contact-email-user">{EMAIL.split("@")[0]}</span>
             <span className="contact-email-host">{`@${EMAIL.split("@")[1]}`}</span>
-          </a>
+            <span className="contact-copied" aria-live="polite">
+              {copied ? "Copied" : "Copy"}
+            </span>
+          </button>
 
           <ul className="contact-handles">
             {HANDLES.map((entry) => (
