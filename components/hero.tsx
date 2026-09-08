@@ -24,7 +24,7 @@ const EYEBROW = "HELLO, I'M";
 
 const TITLE_LINES = ["Awais", "Nadeem"];
 
-const LEAD = "I ship complete products end to end, not class assignments.";
+const LEAD = "    I build and ship complete products, from idea to production.";
 
 const INDEX = [
   { number: "01", name: "About" },

@@ -1120,7 +1120,7 @@
 }
 
 .wm-highlights li::before {
-  content: "—";
+  content: "/";
   flex-shrink: 0;
   color: var(--paper-rule);
 }
