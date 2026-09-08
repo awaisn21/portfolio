@@ -13,11 +13,12 @@
  * drag, an arrow key, a focused link and the scroll all move the same index.
  */
 
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { journey } from "@/components/camera-rig";
 import { gsap, ScrollTrigger, useIsomorphicLayoutEffect } from "@/lib/gsap";
 import WorkList, { PROJECTS } from "@/components/work-list";
 import { ringStore } from "@/components/work-ring";
+import WorkModal from "@/components/work-modal";
 
 /**
  * How far the pointer travels to turn the ring by one card.
@@ -79,9 +80,23 @@ export default function Work() {
   const compact = useMediaQuery(COMPACT_QUERY);
   const reduced = useMediaQuery(REDUCED_QUERY);
   const centred = useCentred();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [inSection, setInSection] = useState(false);
 
   const interactive = !compact && !reduced;
   const project = PROJECTS[centred];
+
+  // Show the floating CTA only while the work section is visible.
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || !interactive) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setInSection(entry.isIntersecting),
+      { threshold: 0.1 },
+    );
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [interactive]);
 
   /* --- Drag ------------------------------------------------------------- */
 
@@ -310,6 +325,23 @@ export default function Work() {
         stacked={compact || reduced}
         onItemFocus={(index) => ringStore.centre(index)}
       />
+
+      {/* Floating CTA — visible only while the ring section is in view. */}
+      {interactive && inSection ? (
+        <button
+          className="work-cta"
+          onClick={() => setModalOpen(true)}
+          aria-label={`View ${project.name}`}
+        >
+          <span className="work-cta-name">{project.name}</span>
+          <span className="work-cta-arrow" aria-hidden="true">→</span>
+        </button>
+      ) : null}
+
+      {/* Project detail modal. */}
+      {modalOpen ? (
+        <WorkModal project={project} onClose={() => setModalOpen(false)} />
+      ) : null}
     </section>
   );
 }
