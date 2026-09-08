@@ -28,10 +28,14 @@ export interface Project {
   /** Orynto is not shipped, so it carries a status rather than a link. */
   readonly href?: string;
   readonly linkLabel: string;
-  /** Modal: deeper paragraph — the how, the decisions, what was hard. */
-  readonly detail: string;
-  /** Modal: 2–3 short facts worth surfacing that aren't on the card. */
-  readonly highlights: readonly string[];
+  /** Modal: what Awais specifically did on this project. */
+  readonly role: string;
+  /** Modal: one sentence — what was broken or missing before this existed. */
+  readonly problem: string;
+  /** Modal: what was built to fix it, in 1-2 sentences. */
+  readonly built: string;
+  /** Modal: tech tags rendered as pills. */
+  readonly stack: readonly string[];
 }
 
 /*
@@ -49,13 +53,10 @@ export const PROJECTS: readonly Project[] = [
     figures: "800+ REVIEWS / 500+ Instructors / 700+ Courses",
     href: "https://lumsight.me",
     linkLabel: "lumsight.me",
-    detail:
-      "LUMS has no official course feedback system. Enrollment decisions live in Facebook comment threads. I seeded the initial dataset by parsing those posts, normalising them into structured records, then opened submissions to the student body. Search runs on Supabase full-text with weighted ranking across course name, instructor, and review body. The whole thing is community-driven with no admin layer; every decision was about removing friction between a student and the review they needed.",
-    highlights: [
-      "Sole builder: data pipeline, backend, and frontend",
-      "Full-text search returning results in under 200 ms",
-      "Fills a gap LUMS administration never addressed",
-    ],
+    role: "Sole builder",
+    problem: "LUMS has no official review system. Students make enrollment decisions from Facebook comment threads.",
+    built: "Scraped and structured the initial dataset from community posts, built Supabase full-text search weighted across course, instructor, and review body, then opened community submissions.",
+    stack: ["Vite", "React", "TypeScript", "Supabase"],
   },
   {
     slug: "laveor",
@@ -66,13 +67,10 @@ export const PROJECTS: readonly Project[] = [
     figures: "2 PRODUCTS / 8 VARIANTS LIVE",
     href: "https://laveor.com",
     linkLabel: "laveor.com",
-    detail:
-      "Shopify handles inventory, checkout, and fulfilment. Nothing visible comes from it. The storefront is built against the Storefront API: custom cart, variant picker, product pages, all in React. The constraint was editorial pace at commerce speed: no layout shift on navigation, instant variant switching, a checkout flow that doesn't interrupt the visual language. Every pixel is ours.",
-    highlights: [
-      "Headless: Shopify runs the backend, we own every rendered pixel",
-      "Custom cart with optimistic UI and instant variant updates",
-      "Live with real orders from day one",
-    ],
+    role: "Co-founder, sole engineer",
+    problem: "A premium brand needs a storefront that matches its aesthetic. No off-the-shelf Shopify theme does that.",
+    built: "Custom React storefront against the Shopify Storefront API: custom cart with optimistic UI, instant variant switching, no layout shift on navigation. Shopify runs inventory and checkout invisibly in the background.",
+    stack: ["React", "Vite", "Shopify Storefront API"],
   },
   {
     slug: "innowi",
@@ -82,13 +80,10 @@ export const PROJECTS: readonly Project[] = [
       "A partner quoting and e-signature portal for Innowi, replacing manual spreadsheets with automated, price-locked contracts, partner-level security, and precise pricing snapshots captured at approval for every deal.",
     href: "https://isoweb.innowi.com",
     linkLabel: "isoweb.innowi.com",
-    detail:
-      "Built solo during an internship. The hard problem was pricing integrity: a signed contract has to reflect exactly what the partner saw at approval. Future price changes can never retroactively alter it. I solved this with snapshots: every line item is captured and frozen the moment the partner submits. Quote configuration, PandaDoc e-signature handoff, and role-gated access by partner tier all came together around that constraint.",
-    highlights: [
-      "Replaced a manual spreadsheet-and-email quoting process end-to-end",
-      "Price snapshots locked at approval; retroactive changes can't touch signed deals",
-      "Quote-to-e-signature in a single session via PandaDoc",
-    ],
+    role: "Intern, full build",
+    problem: "Partners configured quotes in spreadsheets and sent PDFs over email. No pricing integrity, no e-signature, no audit trail.",
+    built: "Full quoting flow with pricing snapshots frozen at the moment of partner approval, PandaDoc e-signature handoff, and role-gated access by partner tier. Built solo over an internship.",
+    stack: ["Next.js 15", "PostgreSQL", "PandaDoc", "NextAuth"],
   },
   {
     slug: "orynto",
@@ -98,13 +93,10 @@ export const PROJECTS: readonly Project[] = [
       "An AI inbox agent that syncs your mail, classifies it, catches deadlines, and hands you one daily briefing instead of a backlog.",
     figures: "2 ECOSYSTEMS INTEGRATED",
     linkLabel: "IN BUILD",
-    detail:
-      "Connects to Gmail and Outlook over OAuth, syncs continuously, and runs each message through a Groq Llama 3.3 classification pipeline. The output is one structured daily briefing: deadlines surfaced, threads grouped, noise stripped. The real work is prompt engineering: getting consistent, structured JSON from a chat model at inbox scale without fine-tuning. The goal is an agent you forget about until it tells you something that matters.",
-    highlights: [
-      "Gmail and Outlook both integrated via OAuth",
-      "LLM classification prompt-engineered for structured output at scale",
-      "One daily briefing replaces the open-tab backlog habit",
-    ],
+    role: "Founder",
+    problem: "Email is a backlog. No existing tool reads it for you and surfaces only what actually matters.",
+    built: "OAuth sync for Gmail and Outlook, a Llama 3.3 classification pipeline via Groq, and a structured daily briefing output. The core work is prompt engineering for consistent JSON at inbox scale without fine-tuning.",
+    stack: ["Next.js 14", "PostgreSQL", "Groq", "Llama 3.3"],
   },
 ];
 
