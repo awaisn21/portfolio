@@ -40,6 +40,8 @@ export const journey = {
   gather: 0,
   /** 0..1 across the work section, so the ring can advance on scroll alone. */
   work: 0,
+  /** How strongly the field is thinned under the work band. Work only. */
+  band: 0,
   /** 0 at the ring's shell, 1 once every point has collapsed onto one plane. */
   converge: 0,
   /** 0 upright, 1 fully inverted: paper ground, ink type. */
@@ -288,6 +290,7 @@ export default function CameraRig({
       journey.gather = 0;
       journey.converge = 0;
       journey.inversion = 0;
+      journey.band = 0;
       journey.lamp = 0;
       journey.work = 0;
       journey.velocity = 0;
@@ -332,6 +335,8 @@ export default function CameraRig({
       // Contact renders already converged and already inverted: no cross-fade,
       // no wipe, and never a blank canvas.
       journey.converge = station === 3 ? 1 : 0;
+      // Stacked, there is no ring and no reserved band to keep clear.
+      journey.band = 0;
       journey.inversion = station === 3 ? 1 : 0;
       // Reduced motion: full strength at the hero, off everywhere else. No
       // flicker, no drift, no animation of any kind.
@@ -392,6 +397,11 @@ export default function CameraRig({
       progress >= marks[2]
         ? 1
         : clamp01((aboutFraction - GATHER_FROM) / (1 - GATHER_FROM));
+
+    // Thinned under the card copy for the four card positions and the hold,
+    // and released across the sixth step with the section itself.
+    const release = clamp01((journey.work - 5 / 6) / (1 / 6));
+    journey.band = journey.gather * (1 - release * release * (3 - 2 * release));
 
     // Station 4. The camera is already parked; the convergence and the
     // inversion happen in place, and they finish together so the plane and

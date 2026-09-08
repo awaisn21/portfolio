@@ -53,6 +53,7 @@ varying float vDepth;
 varying float vCoc;
 varying float vClear;
 varying float vConverged;
+varying float vScreen;
 varying vec3 vWorld;
 
 void main() {
@@ -126,6 +127,13 @@ void main() {
     vec2 room = smoothstep(uCardHalf, uCardHalf + vec2(0.7), abs(world.xy - uCard.xy));
     vClear = mix(1.0, max(room.x, room.y), inFront);
   }
+
+  // Where this point lands up the frame, 0 at the bottom edge and 1 at the
+  // top. The fragment stage thins the field under the work section's copy
+  // with it; nothing else reads it.
+  vScreen = gl_Position.w > 0.0
+    ? clamp(gl_Position.y / gl_Position.w * 0.5 + 0.5, 0.0, 1.0)
+    : 0.5;
 
   vConverged = uConverge;
   vResolved = d;

@@ -209,9 +209,9 @@ export const projects: readonly Project[] = [
 
 export const about: About = {
   bio: {
-    text: "I'm a CS junior at LUMS with a Computational Finance minor, building products instead of just shipping class projects. My work spans a full-stack review platform used by my own student body, an internal partner portal built for a real company, and an ecommerce brand I run end to end. I'm currently deepening my foundations in algorithms and AI/ML while figuring out which of these ventures is worth going all in on.",
+    text: "I'm a CS junior at LUMS, building products instead of just shipping class projects. My work spans a full-stack review platform used by my own student body, an internal partner portal built for a real company, and an ecommerce brand I run end to end. I'm currently deepening my foundations in algorithms and AI/ML while figuring out which of these ventures is worth going all in on.",
     isDraft: true,
   },
   currentlyWorkingOn:
-    "LUMSight (pre-deployment testing) and Orynto (pre-launch).",
+    "Orynto (pre-launch).",
 };

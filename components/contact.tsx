@@ -41,6 +41,13 @@ const HANDLES: readonly Handle[] = [
     href: "https://linkedin.com/in/awaisnadeem",
   },
   { service: "X", handle: "Awais97302060", href: "https://x.com/Awais97302060" },
+  {
+    service: "Instagram",
+    // Two leading underscores. Transcribed from the owner, and recorded in
+    // docs/content.md so this file is still not the source of anything.
+    handle: "__awaisnadeem",
+    href: "https://www.instagram.com/__awaisnadeem/",
+  },
 ];
 
 const PLACE = "Lahore, Pakistan";

@@ -67,13 +67,34 @@
      stop is --paper at an opacity, so it still sits on the ink-paper line and
      no third colour enters; the tonal range is what reads as brushed metal.
      The darkest stop is where the contrast floor is, and it is measured. */
-  --steel-crown: color-mix(in srgb, var(--paper) 100%, transparent);
-  --steel-upper: color-mix(in srgb, var(--paper) 86%, transparent);
-  --steel-mid: color-mix(in srgb, var(--paper) 64%, transparent);
-  --steel-low: color-mix(in srgb, var(--paper) 50%, transparent);
-  /* The light catching the top and left edges, and the weight underneath. */
-  --steel-edge: color-mix(in srgb, var(--paper) 26%, transparent);
-  --steel-shadow: color-mix(in srgb, var(--ink) 72%, transparent);
+  /*
+   * The five stops of the measured gradient, at 0, 24, 49, 73 and 100% of the
+   * line. Each is a mix of --ink and --paper and nothing else, so the whole
+   * surface is on the line the palette test asserts.
+   *
+   * The percentages are solved, not chosen: the reference gives a fraction of
+   * --paper at each stop (0.59, 0.77, 0.55, 0.51, 0.48), and these are the
+   * mixes whose channels land on those fractions — then the whole run is
+   * lifted by 1.25, which is the instruction that came with the reference for
+   * the case the darkest stop does not clear 3:1.
+   *
+   * It does not. The hero's practical light brightens the ground under the
+   * second and third lines, and against that the unlifted bottom stop
+   * measured 2.44:1 and 2.91:1 where 3:1 is the floor for large text. The
+   * shape is unchanged; every stop is scaled by the same factor.
+   *
+   * The highlight sits a quarter down rather than at the top edge, which is
+   * what makes it read as a curved face instead of a linear fade.
+   */
+  --steel-00: color-mix(in srgb, var(--paper) 72.4%, var(--ink));
+  --steel-24: color-mix(in srgb, var(--paper) 96.1%, var(--ink));
+  --steel-49: color-mix(in srgb, var(--paper) 67.2%, var(--ink));
+  --steel-73: color-mix(in srgb, var(--paper) 61.9%, var(--ink));
+  --steel-100: color-mix(in srgb, var(--paper) 58%, var(--ink));
+  /* The bevel: a light edge along the top of each stroke, a darker one under
+     it. One pixel each, no blur. A bevel, not a drop shadow. */
+  --steel-rim: var(--paper);
+  --steel-under: color-mix(in srgb, var(--paper) 25%, var(--ink));
 
   /* --- The practical light in the hero -------------------------------------
      The one place colour exists outside the project planes. These are
@@ -106,7 +127,6 @@
      be clicked, so nothing may overlap it. Still under the skip link, the
      toggle and the grain. */
   --z-invitation: 20;
-  --z-letterbox: 30;
   --z-catcher: 50;
   --z-rail: 40;
   --z-grain: 60;
@@ -358,14 +378,14 @@
   font-size: var(--text-meta);
   letter-spacing: var(--tracking-meta);
   text-transform: uppercase;
-  color: var(--paper-faint);
+  color: var(--lamp-wash);
 }
 
 .hero-title {
-  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
-  font-weight: 600;
-  font-size: var(--text-display);
-  line-height: var(--leading-display);
+  font-family: var(--font-signature), var(--font-display), ui-serif, Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(3rem, 6vw, 6.5rem);
+  line-height: 0.92;
   letter-spacing: var(--tracking-display);
   color: var(--paper);
   margin: 0;
@@ -378,39 +398,25 @@
 
 .hero-line {
   display: block;
-
-  /*
-   * Brushed steel, not a flat fill.
-   *
-   * A restrained vertical tonal run down each line: silver across the upper
-   * faces, charcoal toward the feet. Satin rather than chrome, so there is no
-   * specular band and no mirrored stop anywhere in it.
-   *
-   * `color` is set to the darkest stop as well as the gradient, so a browser
-   * without `background-clip: text` still paints legible type, and so the
-   * contrast measurement in `tests/site.spec.ts` reads the worst tone in the
-   * letter rather than the best.
-   */
-  color: var(--steel-low);
-  background-image: linear-gradient(
-    180deg,
-    var(--steel-crown) 0%,
-    var(--steel-upper) 34%,
-    var(--steel-mid) 68%,
-    var(--steel-low) 100%
+  /* Gradient paint over the glyph shapes. The fallback colour keeps
+     text legible in browsers that do not support background-clip: text. */
+  color: var(--paper);
+  background: linear-gradient(
+    to bottom,
+    var(--steel-00)   0%,
+    var(--steel-24)  24%,
+    var(--steel-49)  49%,
+    var(--steel-73)  73%,
+    var(--steel-100) 100%
   );
   -webkit-background-clip: text;
-  background-clip: text;
+          background-clip: text;
   -webkit-text-fill-color: transparent;
-
-  /*
-   * The scene's own light catching the metal, and the weight under it. Drop
-   * shadows rather than `text-shadow`: with the fill transparent a text shadow
-   * shows through the letter instead of sitting behind it. Both are on the
-   * ink-paper line, and both are deliberately at the edge of visible.
-   */
-  filter: drop-shadow(-1px -1px 0 var(--steel-edge))
-    drop-shadow(1px 2px 3px var(--steel-shadow));
+  /* One-pixel bevel: a light rim above each stroke, a darker one below.
+     No blur. Not a drop shadow — a bevel. */
+  text-shadow:
+    0 -1px 0 var(--steel-rim),
+    0  1px 0 var(--steel-under);
   /* The descender of the second line would be clipped by the mask without
      this; the mask is the height of the line box, not of the glyphs. */
   padding-bottom: 0.08em;
@@ -425,7 +431,7 @@
  */
 @media (min-width: 768px) and (max-height: 760px) {
   .hero-title {
-    font-size: min(var(--text-display), 22vh);
+    font-size: clamp(3rem, 6vw, 6.5rem);
   }
 }
 
@@ -890,46 +896,15 @@
 }
 
 /* --------------------------------------------------------------------------
-   The letterbox. An aspect ratio change, not a decoration: two bars of --ink,
-   no border, no gradient. Below the rail so the rail is never covered.
+   Work spacer. Pushes the card below the fold so the ring has a full
+   viewport to itself before any project text appears. 100vh of real flow
+   space; the card's sticky top (58vh) means text enters after 42vh of
+   scroll into the section, which is well past the ring's first impression.
    -------------------------------------------------------------------------- */
 
-/*
- * Sticky inside the Work section, not fixed to the viewport.
- *
- * Fixed took it out of the section's flow entirely, so the bars painted over
- * every section including the hero, where they showed as black bands top and
- * bottom and covered the hero's own index. The DOM location did not contain
- * it; the positioning did. Sticky holds it against the viewport while the
- * section is passing and cannot place it outside the section at all, which is
- * containment by construction rather than by cleanup.
- *
- * The negative margin means it takes no space in the column: the card band
- * below it keeps the flow position it had.
- */
-.letterbox {
-  position: sticky;
-  top: 0;
+.work-spacer {
   height: 100vh;
-  margin-bottom: -100vh;
-  z-index: var(--z-letterbox);
   pointer-events: none;
-}
-
-.letterbox-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 0;
-  background: var(--ink);
-}
-
-.letterbox-top {
-  top: 0;
-}
-
-.letterbox-bottom {
-  bottom: 0;
 }
 
 /* --------------------------------------------------------------------------

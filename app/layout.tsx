@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Inter, JetBrains_Mono } from "next/font/google";
+import { Archivo, Inter, JetBrains_Mono, Playfair_Display } from "next/font/google";
 import { profile } from "@/lib/content";
 import { siteUrl } from "@/lib/site";
 import { token } from "@/lib/tokens";
@@ -18,6 +18,13 @@ const archivo = Archivo({
   // Both are loaded because both are used: dropping 800 would leave the
   // browser synthesising it for the two sections that still want it.
   weight: ["600", "800"],
+  display: "swap",
+});
+
+const playfairDisplay = Playfair_Display({
+  variable: "--font-signature",
+  subsets: ["latin"],
+  weight: "400",
   display: "swap",
 });
 
@@ -88,7 +95,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${archivo.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased`}
+      className={`${archivo.variable} ${playfairDisplay.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased`}
     >
       <body>{children}</body>
     </html>

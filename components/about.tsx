@@ -33,7 +33,7 @@ const BEATS: readonly Beat[] = [
     code: "00:14:22:03",
     name: "LUMSIGHT",
     display: "So I built the thing myself.",
-    body: "A structured, searchable review platform for LUMS courses and instructors, designed, built and shipped solo. It now holds 405 reviews across 127 course sections.",
+    body: "A structured, searchable review platform for LUMS courses and instructors, designed, built and shipped solo. It now holds 800+ reviews across 500+ courses.",
   },
   {
     code: "00:31:08:19",
@@ -45,7 +45,7 @@ const BEATS: readonly Beat[] = [
     code: "00:47:55:00",
     name: "NOW",
     display: "I'm in the middle of the next one.",
-    body: "I'm running an ecommerce brand, testing LUMSight toward launch, and deepening my foundations in algorithms and AI/ML.",
+    body: "I'm running an ecommerce brand, building Orynto, an AI email agent, and deepening my foundations in algorithms and AI/ML.",
   },
 ];
 

@@ -30,35 +30,40 @@ export interface Project {
   readonly linkLabel: string;
 }
 
+/*
+ * The order is the ring's order and the list's order, and it is the only
+ * place either is decided. The ring maths read the index; nothing else here
+ * knows or cares which project sits where.
+ */
 export const PROJECTS: readonly Project[] = [
   {
     slug: "lumsight",
     name: "LUMSIGHT",
-    meta: "2024 / SOLE BUILDER / VITE, REACT, TS, SUPABASE",
+    meta: "2026 / SOLE BUILDER / VITE, REACT, TS, SUPABASE",
     description:
       "A structured, searchable instructor and course review platform for LUMS students, replacing the habit of digging through Facebook posts during enrollment.",
-    figures: "405 REVIEWS / 127 SECTIONS / 711 ROWS",
+    figures: "800+ REVIEWS / 500+ Instructors / 700+ Courses",
     href: "https://lumsight.me",
     linkLabel: "lumsight.me",
   },
   {
-    slug: "innowi",
-    name: "INNOWI ISO PARTNER PORTAL",
-    meta: "2025 / INTERN, FULL BUILD / NEXT 15, POSTGRES, PANDADOC",
-    description:
-      "A partner quoting and e-signature portal for Innowi's point-of-sale operation, replacing manual spreadsheet quoting with automated, price-locked contracts. Per-partner isolation through row-level security, cent-precision price snapshots taken at approval.",
-    href: "https://isoweb.innowi.com",
-    linkLabel: "isoweb.innowi.com",
-  },
-  {
     slug: "laveor",
     name: "LAVEOR",
-    meta: "2025 / FOUNDER / REACT, VITE, SHOPIFY HEADLESS",
+    meta: "2026 / FOUNDER / REACT, VITE, SHOPIFY HEADLESS",
     description:
       "A premium leather goods brand on custom headless commerce. Shopify runs the backend, the storefront is a single-page React app built for a minimal, editorial shopping experience.",
     figures: "2 PRODUCTS / 8 VARIANTS LIVE",
     href: "https://laveor.com",
     linkLabel: "laveor.com",
+  },
+  {
+    slug: "innowi",
+    name: "INNOWI Partner Portal",
+    meta: "2026 / INTERN, FULL BUILD / NEXT 15, POSTGRES, PANDADOC",
+    description:
+      "A partner quoting and e-signature portal for Innowi, replacing manual spreadsheets with automated, price-locked contracts, partner-level security, and precise pricing snapshots captured at approval for every deal.",
+    href: "https://isoweb.innowi.com",
+    linkLabel: "isoweb.innowi.com",
   },
   {
     slug: "orynto",
@@ -73,7 +78,7 @@ export const PROJECTS: readonly Project[] = [
 
 /** The plate for a project. 1200x800, already monochrome, never tinted. */
 export function planeSrc(slug: string): string {
-  return `/planes/${slug}.png`;
+  return `/planes/${slug}.webp`;
 }
 
 /**

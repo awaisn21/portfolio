@@ -181,17 +181,16 @@ test('the hero carries the name, the eyebrow and the one line', async ({ page })
   const hero = page.locator('#intro');
   await expect(hero).toHaveCount(1);
 
-  await expect(page.locator('h1')).toContainText('Muhammad');
   await expect(page.locator('h1')).toContainText('Awais');
   await expect(page.locator('h1')).toContainText('Nadeem');
-  // Three lines, each in its own overflow-hidden wrapper.
-  await expect(page.locator('h1 .hero-line-mask')).toHaveCount(3);
+  // Two lines, each in its own overflow-hidden wrapper.
+  await expect(page.locator('h1 .hero-line-mask')).toHaveCount(2);
   const clipped = await page.$$eval('h1 .hero-line-mask', (els) =>
     els.every((el) => getComputedStyle(el).overflow === 'hidden'),
   );
   expect(clipped).toBe(true);
 
-  await expect(hero.locator('.hero-eyebrow')).toHaveText('CS @ LUMS / LAHORE, PAKISTAN');
+  await expect(hero.locator('.hero-eyebrow')).toHaveText("HELLO, I'M");
   await expect(hero.locator('.hero-lead')).toHaveText(
     'I ship complete products end to end, not class assignments.',
   );
@@ -651,6 +650,7 @@ test('the ring and the card text never share any of the frame', async ({ page })
 });
 
 test('the letterbox exists only inside the work section', async ({ page }) => {
+  test.setTimeout(180_000);
   test.skip(
     test.info().project.use.isMobile === true,
     'mobile WebKit cannot drive a wheel',
@@ -711,22 +711,44 @@ test('the letterbox exists only inside the work section', async ({ page }) => {
     expect(bar.height, 'a letterbox bar has height in the About beats').toBe(0);
   }
 
-  // And inside Work it is actually there, so this is not passing vacuously.
-  for (let i = 0; i < 900; i += 1) {
-    const inside = await page.evaluate(
-      () =>
-        document.getElementById('work')!.getBoundingClientRect().top <=
-        -window.innerHeight * 0.4,
-    );
-    if (inside) break;
-    await page.mouse.wheel(0, 320);
-    await page.waitForTimeout(6);
+  // The aperture belongs to the boundary, not to the reading. Halfway through
+  // the section's entry, with its top at the middle of the frame, the bars are
+  // shut, so this is not passing vacuously.
+  const geometry = await page.evaluate(() => {
+    const box = document.getElementById('work')!.getBoundingClientRect();
+    return {
+      top: box.top + window.scrollY,
+      height: box.height,
+      viewport: window.innerHeight,
+    };
+  });
+  const entry = geometry.top - geometry.viewport * 0.5;
+  const landed = await settleTo(page, entry);
+  expect(
+    Math.abs(landed - entry),
+    'the page would not settle in the middle of the entry',
+  ).toBeLessThanOrEqual(160);
+  const closing = await bars();
+  for (const bar of closing) {
+    expect(bar.height, 'the letterbox never closes on the way in').toBeGreaterThan(0);
   }
-  await page.waitForTimeout(2_400);
-  const atWork = await bars();
-  for (const bar of atWork) {
-    expect(bar.height, 'the letterbox is missing inside the work section').toBeGreaterThan(0);
-    expect(bar.onScreen, 'the letterbox is not painted inside the work section').toBe(true);
+  // The section is still arriving, so its lower bar is below the fold; the
+  // upper one is what the reader actually sees closing.
+  expect(
+    closing.some((bar) => bar.onScreen),
+    'the closing letterbox is not painted',
+  ).toBe(true);
+
+  // And it is fully open again for the whole pinned range: every one of the
+  // four card positions, and the hold on the last of them.
+  for (const at of [1 / 12, 3 / 12, 5 / 12, 7 / 12, 9 / 12]) {
+    await settleTo(page, geometry.top + geometry.height * at);
+    for (const bar of await bars()) {
+      expect(
+        bar.height,
+        `a letterbox bar is closed over the ring at ${Math.round(at * 12)}/12`,
+      ).toBe(0);
+    }
   }
 });
 
@@ -791,6 +813,7 @@ test('the sound invitation never overlaps the name', async ({ page }) => {
 });
 
 test('every card position holds, and none of them overlaps the copy', async ({ page }) => {
+  test.setTimeout(240_000);
   test.skip(
     test.info().project.use.isMobile === true,
     'mobile WebKit cannot drive a wheel',
@@ -814,13 +837,11 @@ test('every card position holds, and none of them overlaps the copy', async ({ p
 
   const goTo = async (fraction: number) => {
     const target = geometry.top + geometry.height * fraction;
-    for (let i = 0; i < 2_600; i += 1) {
-      const y = await page.evaluate(() => window.scrollY);
-      if (Math.abs(target - y) <= 10) break;
-      await page.mouse.wheel(0, Math.sign(target - y) * Math.min(420, Math.abs(target - y)));
-      await page.waitForTimeout(5);
-    }
-    await page.waitForTimeout(2_600);
+    const landed = await settleTo(page, target);
+    expect(
+      Math.abs(landed - target),
+      `the page would not settle at ${Math.round(fraction * 100)}% of the section`,
+    ).toBeLessThanOrEqual(160);
   };
 
   const read = () =>
@@ -838,10 +859,19 @@ test('every card position holds, and none of them overlaps the copy', async ({ p
           card.y + card.height <= y
         );
       }
-      return { ring, centred, overlap, bandTop: card ? Math.round(card.top) : null };
+      const bars = [...document.querySelectorAll('.letterbox-bar')].map((el) =>
+        Math.round(el.getBoundingClientRect().height),
+      );
+      return {
+        ring,
+        centred,
+        overlap,
+        bars,
+        bandTop: card ? Math.round(card.top) : null,
+      };
     });
 
-  const names = ['LUMSIGHT', 'INNOWI', 'LAVEOR', 'ORYNTO'];
+  const names = ['LUMSIGHT', 'LAVEOR', 'INNOWI', 'ORYNTO'];
   // The centre of each of the four card steps, then the hold, then the exit.
   const stops: { at: number; expect: string | null }[] = [
     { at: 1 / 12, expect: names[0] },
@@ -870,6 +900,12 @@ test('every card position holds, and none of them overlaps the copy', async ({ p
         state.bandTop,
         `the band is not at its edge at ${where}`,
       ).toBeGreaterThan(0);
+
+      // The aperture is fully open for the whole time a card is presented. A
+      // closed bar here is a black band straight across the plane bank.
+      for (const bar of state.bars) {
+        expect(bar, `a letterbox bar is closed over the ring at ${where}`).toBe(0);
+      }
     }
 
     expect(
@@ -1153,18 +1189,18 @@ test('the work section carries its four projects as real, readable DOM', async (
       href: 'https://lumsight.me',
     },
     {
-      name: 'INNOWI ISO PARTNER PORTAL',
-      meta: '2025 / INTERN, FULL BUILD / NEXT 15, POSTGRES, PANDADOC',
-      figures: null,
-      link: 'isoweb.innowi.com',
-      href: 'https://isoweb.innowi.com',
-    },
-    {
       name: 'LAVEOR',
       meta: '2025 / FOUNDER / REACT, VITE, SHOPIFY HEADLESS',
       figures: '2 PRODUCTS / 8 VARIANTS LIVE',
       link: 'laveor.com',
       href: 'https://laveor.com',
+    },
+    {
+      name: 'INNOWI ISO PARTNER PORTAL',
+      meta: '2025 / INTERN, FULL BUILD / NEXT 15, POSTGRES, PANDADOC',
+      figures: null,
+      link: 'isoweb.innowi.com',
+      href: 'https://isoweb.innowi.com',
     },
     {
       name: 'ORYNTO',
@@ -1723,13 +1759,26 @@ test('the page paints with exactly two colours', async ({ page }) => {
         return null;
       };
 
+      /*
+       * On the ink-paper line, not merely at one of its ends.
+       *
+       * A tone between the two can be written either way: --paper at an
+       * opacity over the ink ground, or an opaque color-mix of the two. They
+       * paint the same pixels. This solves the mix from the green channel,
+       * the heaviest in luminance, and then checks all three channels land
+       * where that mix puts them. Anything with a hue of its own fails, which
+       * is the thing this test exists to catch.
+       */
       const allowed = (value: string) => {
         const parsed = parse(value);
         if (!parsed) return value.trim() === 'transparent' || value.trim() === 'none';
         if (parsed.alpha === 0) return true;
-        const near = (a: readonly number[]) =>
-          parsed.rgb.every((c, i) => Math.abs(c - a[i]) <= 1);
-        return near(paper) || near(ink);
+        const span = paper[1] - ink[1];
+        const t = (parsed.rgb[1] - ink[1]) / span;
+        if (t < -0.02 || t > 1.02) return false;
+        return parsed.rgb.every(
+          (c, i) => Math.abs(c - (ink[i] + t * (paper[i] - ink[i]))) <= 1.5,
+        );
       };
 
       const bad: string[] = [];
@@ -1821,6 +1870,32 @@ test('no font size is a fixed pixel value in the stylesheet', async ({ page }) =
  * its own box: bright enough to be the hard case a reader actually meets, and
  * not so extreme that one stray point behind one stroke decides the verdict.
  */
+/**
+ * Scroll to a document position and stay there.
+ *
+ * Lenis carries a target of its own, ahead of the position the page reports,
+ * so a loop that stops the moment window.scrollY is close enough can leave
+ * hundreds of pixels still queued, and the page then settles a whole step
+ * away from where the assertion thinks it is. Coarse approach, let it settle,
+ * then correct against where it actually landed.
+ */
+async function settleTo(page: Page, target: number): Promise<number> {
+  for (let round = 0; round < 5; round += 1) {
+    const step = round === 0 ? 600 : 90;
+    for (let i = 0; i < 400; i += 1) {
+      const y = await page.evaluate(() => window.scrollY);
+      if (Math.abs(target - y) <= 8) break;
+      await page.mouse.wheel(0, Math.sign(target - y) * Math.min(step, Math.abs(target - y)));
+      await page.waitForTimeout(4);
+    }
+    await page.waitForTimeout(round === 0 ? 700 : 350);
+    // Well inside half a step, which is 450px on a 900px frame.
+    if (Math.abs(target - (await page.evaluate(() => window.scrollY))) <= 100) break;
+  }
+  await page.waitForTimeout(1_500);
+  return page.evaluate(() => window.scrollY);
+}
+
 async function worstContrast(page: Page): Promise<{ label: string; ratio: number }[]> {
   const boxes = await page.$$eval('.page-content *', (els) =>
     els
@@ -1837,7 +1912,11 @@ async function worstContrast(page: Page): Promise<{ label: string; ratio: number
           node = node.parentElement;
         }
         if (painted < 0.99) return false;
-        if (el.closest('[aria-hidden="true"]')) return false;
+        // aria-hidden is NOT a reason to skip: the work section's card band
+        // is hidden from assistive tech because the same copy is carried by
+        // the real list beside it, but it is the text a sighted reader
+        // actually reads, and it is the text sitting over the point field.
+        // Decorative marks carry no text nodes, so the next filter drops them.
         // Only elements holding their own text, not wrappers.
         const own = Array.from(el.childNodes).some(
           (n) => n.nodeType === 3 && (n.textContent ?? '').trim().length > 0,
@@ -1968,6 +2047,8 @@ async function worstContrast(page: Page): Promise<{ label: string; ratio: number
 }
 
 test('every text element clears AA with the cloud and the grain active', async ({ page }) => {
+  // Seven stops, each with a settle and two screenshots.
+  test.setTimeout(180_000);
   await page.goto('/', { waitUntil: 'networkidle' });
   await page.waitForTimeout(2000);
 
@@ -1991,8 +2072,12 @@ test('every text element clears AA with the cloud and the grain active', async (
     const box = section.getBoundingClientRect();
     return { top: box.top + window.scrollY, height: box.height };
   });
-  stops.push({ name: 'work card 1', y: work.top + work.height * 0.15 });
-  stops.push({ name: 'work card 3', y: work.top + work.height * 0.65 });
+  // Every one of the four card positions, not a sample of two: each card's
+  // copy sits over a different part of the field, and the field is thinned
+  // under the band rather than covered.
+  for (const [index, at] of [1 / 12, 3 / 12, 5 / 12, 7 / 12].entries()) {
+    stops.push({ name: `work card ${index + 1}`, y: work.top + work.height * at });
+  }
 
   // And on the inverted ground, where every rule about which colour is the
   // background and which is the type runs the other way round.
@@ -2012,6 +2097,11 @@ test('every text element clears AA with the cloud and the grain active', async (
     await page.waitForTimeout(2200);
     for (const result of await worstContrast(page)) {
       const floor = Number(/needs ([\d.]+)/.exec(result.label)![1]);
+      // A gate reports pass or fail; the numbers behind it are worth having
+      // when a brief asks for them, so they are one env var away.
+      if (process.env.REPORT_CONTRAST) {
+        console.log(`  ${stop.name} | ${result.label} | ${result.ratio}`);
+      }
       if (result.ratio < floor) {
         failures.push(`${stop.name}: ${result.label} measured ${result.ratio}`);
       }
@@ -2145,11 +2235,13 @@ test('the contact section carries its copy exactly', async ({ page }) => {
   );
 
   const handles = contact.locator('.contact-handle');
-  await expect(handles).toHaveCount(3);
+  await expect(handles).toHaveCount(4);
   const expected = [
     ['GitHub', 'awaisn21', 'https://github.com/awaisn21'],
     ['LinkedIn', 'awaisnadeem', 'https://linkedin.com/in/awaisnadeem'],
     ['X', 'Awais97302060', 'https://x.com/Awais97302060'],
+    // Two leading underscores, as the owner gave it.
+    ['Instagram', '__awaisnadeem', 'https://www.instagram.com/__awaisnadeem/'],
   ];
   for (const [index, [service, handle, href]] of expected.entries()) {
     const row = handles.nth(index);
@@ -2261,7 +2353,8 @@ test('focus is visible on the inverted ground', async ({ page }) => {
 
   const links = page.locator('#contact a');
   const count = await links.count();
-  expect(count).toBe(4);
+  // The address and the four handles.
+  expect(count).toBe(5);
 
   for (let i = 0; i < count; i += 1) {
     const link = links.nth(i);

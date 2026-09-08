@@ -10,6 +10,10 @@ uniform float uAlphaScatter;
 uniform float uAlphaResolved;
 uniform vec2 uDepthRange;
 
+// How strongly the field is thinned under the work section's reserved text
+// band. Zero everywhere else on the site.
+uniform float uBand;
+
 // The hero's practical light. uLamp.w is its strength, and it is zero
 // everywhere below the first station.
 uniform vec4 uLamp;
@@ -22,6 +26,7 @@ varying float vDepth;
 varying float vCoc;
 varying float vClear;
 varying float vConverged;
+varying float vScreen;
 varying vec3 vWorld;
 
 void main() {
@@ -43,6 +48,12 @@ void main() {
   // A defocused point spreads the same light over a larger disc, so it dims by
   // the same token. Nothing in this shader ever gets brighter.
   alpha *= mix(1.0, 0.25, vCoc);
+
+  // The card copy sits in the bottom 42% of the frame, over a field of
+  // defocused points. The field is thinned there rather than covered: no
+  // scrim, no panel, no gradient behind the type. Ramped across a tenth of
+  // the frame, so there is no horizontal edge to see.
+  alpha *= mix(1.0, 0.35, uBand * smoothstep(0.48, 0.36, vScreen));
 
   // Never in front of the centred plane's face.
   alpha *= vClear;

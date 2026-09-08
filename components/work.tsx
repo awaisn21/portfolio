@@ -208,64 +208,6 @@ export default function Work() {
     return () => cancelAnimationFrame(frame);
   }, [interactive]);
 
-  /* --- The letterbox. An aspect change, scrubbed with the section. -------- */
-
-  useIsomorphicLayoutEffect(() => {
-    const section = sectionRef.current;
-    if (!section) return;
-
-    const bars = section.querySelectorAll(".letterbox-bar");
-    // Read the query here rather than trusting the React value: it is false on
-    // the first client render and flips after, and a tween that has already
-    // written an inline height does not take it back when it is killed.
-    if (window.matchMedia(REDUCED_QUERY).matches) {
-      gsap.set(bars, { clearProps: "height" });
-      return;
-    }
-    const tween = gsap.fromTo(
-      bars,
-      { height: "0vh" },
-      {
-        height: "6vh",
-        ease: "none",
-        scrollTrigger: {
-          trigger: section,
-          start: "top bottom",
-          end: "top top",
-          scrub: true,
-        },
-      },
-    );
-
-    const exit = gsap.fromTo(
-      bars,
-      { height: "6vh" },
-      {
-        height: "0vh",
-        ease: "none",
-        // Without this the exit tween writes its own start value the moment it
-        // is created, so the bars are 6vh tall from the top of the document:
-        // the two tweens fight over one property and the later one wins.
-        immediateRender: false,
-        scrollTrigger: {
-          trigger: section,
-          start: "bottom bottom",
-          end: "bottom top",
-          scrub: true,
-        },
-      },
-    );
-
-    return () => {
-      tween.scrollTrigger?.kill();
-      tween.kill();
-      exit.scrollTrigger?.kill();
-      exit.kill();
-      // Killing a tween leaves whatever it last wrote on the element.
-      gsap.set(bars, { clearProps: "height" });
-    };
-  }, [reduced]);
-
   /* --- The section's height is decided after hydration. ------------------- */
 
   useIsomorphicLayoutEffect(() => {
@@ -325,11 +267,10 @@ export default function Work() {
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
-      {/* The aspect change. Two bars of --ink, nothing else. */}
-      <div className="letterbox" aria-hidden="true">
-        <div className="letterbox-bar letterbox-top" />
-        <div className="letterbox-bar letterbox-bottom" />
-      </div>
+      {/* Spacer: pushes the card below the ring's full viewport before the
+          section's scroll budget begins. The ring is visible immediately;
+          the card text enters only after 100vh − 58vh = 42vh of scroll. */}
+      <div className="work-spacer" aria-hidden="true" />
 
       {/* The visual echo of whichever plane is centred. The list below is what
           a screen reader reads, so this is hidden from it rather than said

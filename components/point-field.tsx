@@ -329,6 +329,7 @@ export default function PointField({
       uProgress: { value: reduced ? 1 : 0 },
       uDelaminate: { value: 0 },
       uGather: { value: 0 },
+      uBand: { value: 0 },
       uConverge: { value: 0 },
       uConvergeSize: { value: new THREE.Vector2(1, 1) },
       uConvergeZ: { value: -64 },
@@ -399,6 +400,7 @@ export default function PointField({
     );
     uniforms.uDelaminate.value = journey.delaminate;
     uniforms.uGather.value = journey.gather;
+    uniforms.uBand.value = journey.band;
     uniforms.uCard.value.set(
       journey.ringCentre.x,
       journey.ringCentre.y,

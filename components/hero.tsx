@@ -20,9 +20,9 @@
 import { useRef } from "react";
 import { gsap, useIsomorphicLayoutEffect } from "@/lib/gsap";
 
-const EYEBROW = "CS @ LUMS / LAHORE, PAKISTAN";
+const EYEBROW = "HELLO, I'M";
 
-const TITLE_LINES = ["Muhammad", "Awais", "Nadeem"];
+const TITLE_LINES = ["Awais", "Nadeem"];
 
 const LEAD = "I ship complete products end to end, not class assignments.";
 
