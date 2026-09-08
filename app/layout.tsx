@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Inter, JetBrains_Mono, Playfair_Display } from "next/font/google";
+import Cursor from "@/components/cursor";
 import { profile } from "@/lib/content";
 import { siteUrl } from "@/lib/site";
 import { token } from "@/lib/tokens";
@@ -97,7 +98,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${archivo.variable} ${playfairDisplay.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased`}
     >
-      <body>{children}</body>
+      <body>
+        <Cursor />
+        {children}
+      </body>
     </html>
   );
 }
