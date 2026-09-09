@@ -1183,6 +1183,144 @@
 }
 
 /* Under 768px the list is the section: no ring, plain images, copy below. */
+
+/* ==========================================================================
+   Mobile work carousel (WorkMobile) — compact viewports only
+   ========================================================================== */
+
+.wmc-carousel {
+  height: 100svh;
+  overflow-y: scroll;
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
+  /* Hide the scrollbar visually — navigation is gestural */
+  scrollbar-width: none;
+}
+
+.wmc-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.wmc-slide {
+  height: 100svh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Background plane image */
+.wmc-bg {
+  position: absolute;
+  inset: 0;
+}
+
+/* Gradient: transparent at top, solid ink at bottom — text always legible */
+.wmc-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    var(--ink) 0%,
+    color-mix(in srgb, var(--ink) 55%, transparent) 40%,
+    color-mix(in srgb, var(--ink) 20%, transparent) 65%,
+    transparent 100%
+  );
+  z-index: 1;
+}
+
+/* Position counter — top right */
+.wmc-counter {
+  position: absolute;
+  top: 1.75rem;
+  right: 1.75rem;
+  z-index: 2;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.58rem;
+  letter-spacing: 0.16em;
+  color: var(--paper-faint);
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.wmc-counter-sep {
+  opacity: 0.45;
+}
+
+/* Text block — pinned to bottom */
+.wmc-content {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  padding: 0 1.75rem 3.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.wmc-name {
+  font-family: var(--font-signature), var(--font-display), ui-serif, Georgia, serif;
+  font-size: clamp(2.6rem, 12vw, 4.5rem);
+  font-weight: 400;
+  line-height: 0.88;
+  letter-spacing: -0.02em;
+  color: var(--paper);
+  margin-bottom: 0.35rem;
+  text-wrap: balance;
+}
+
+.wmc-meta {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--paper-faint);
+}
+
+.wmc-desc {
+  font-size: clamp(0.8rem, 3.5vw, 0.9rem);
+  line-height: 1.5;
+  color: var(--paper-quiet);
+  max-width: 34ch;
+}
+
+.wmc-figures {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.wmc-footer {
+  margin-top: 0.6rem;
+}
+
+.wmc-link {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--paper-quiet);
+  text-decoration: none;
+  border-bottom: 1px solid var(--paper-rule);
+  padding-bottom: 0.15em;
+}
+
+.wmc-status {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--paper-faint);
+}
+
 .work-stack {
   list-style: none;
   margin: 0;

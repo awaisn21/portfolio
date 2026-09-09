@@ -19,6 +19,7 @@ import { gsap, ScrollTrigger, useIsomorphicLayoutEffect } from "@/lib/gsap";
 import WorkList, { PROJECTS } from "@/components/work-list";
 import { ringStore } from "@/components/work-ring";
 import WorkModal from "@/components/work-modal";
+import WorkMobile from "@/components/work-mobile";
 
 /**
  * How far the pointer travels to turn the ring by one card.
@@ -321,8 +322,9 @@ export default function Work() {
         {interactive ? `${project.name} centred` : ""}
       </p>
 
+      {compact ? <WorkMobile /> : null}
       <WorkList
-        stacked={compact || reduced}
+        stacked={!compact && reduced}
         onItemFocus={(index) => ringStore.centre(index)}
       />
 
