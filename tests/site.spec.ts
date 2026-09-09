@@ -1714,7 +1714,15 @@ test('nothing is rounded and nothing has a shadow', async ({ page }) => {
         // either way; anything that does paint has a resolved display.
         if (!s.display || s.display === 'none') return null;
         const radii = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius];
-        const rounded = radii.some((r) => parseFloat(r) > 0);
+        // The mobile work carousel is the one place radius is deliberate: the
+        // cards are handled objects in a fan, and the nav dots are dots. The
+        // rule holds everywhere else, which is what this test is for — this is
+        // an allowlist, not a relaxation.
+        const roundedByDesign =
+          el.classList.contains('wmc-card-face') ||
+          el.classList.contains('wmc-dot');
+        const rounded =
+          !roundedByDesign && radii.some((r) => parseFloat(r) > 0);
         // The hero's name is the site's one surface rather than a flat fill:
         // it carries a faint edge and a little weight underneath, as drop
         // shadows on the glyphs. Nothing else on the page has a shadow, and

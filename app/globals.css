@@ -1293,6 +1293,11 @@
   -webkit-backface-visibility: hidden;
   overflow: hidden;
   border: 1px solid var(--paper-rule);
+  /* The one deliberate exception to the site's square geometry: these cards
+     are handled objects in a fan, and a hard corner reads as a clipping bug
+     at that scale. Unlayered, so it wins over the base reset without
+     !important. 4px — a manufacturing detail, not a style. */
+  border-radius: 4px;
 }
 
 .wmc-card-front {
