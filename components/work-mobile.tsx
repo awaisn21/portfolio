@@ -25,6 +25,7 @@ import {
 import Image from "next/image";
 import { PROJECTS, planeSrc } from "@/components/work-list";
 import WorkModal from "@/components/work-modal";
+import { ringStore } from "@/components/work-ring";
 
 const TOTAL = PROJECTS.length;
 const LAST = TOTAL - 1;
@@ -131,6 +132,15 @@ export default function WorkMobile() {
       setCurrent(idx);
       setFlipped(false);
       setReport(false);
+      // The mark that plays when the desktop ring settles on a new card.
+      // sound-toggle subscribes to ringStore and ticks on every announcement,
+      // but the store only announces from advance(), which is the ring's own
+      // per-frame loop — and the ring is not rendered under 768px. So nothing
+      // ever moved the store here and the carousel was silent. dragTo sets the
+      // position outright and announces, which is the whole of what this
+      // carousel needs from the store: no ring is listening on mobile, and
+      // announce() still fires once per card, never per frame.
+      ringStore.dragTo(idx);
     }
   });
 
