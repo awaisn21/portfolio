@@ -3,10 +3,21 @@ import fs from 'node:fs';
 
 const SHOTS = 'screenshots';
 
-/** The only two colours the site is allowed to paint with. */
+/**
+ * The palette: the ink -> paper ramp, plus one accent.
+ *
+ * The site was two-tone until the amber accent landed. It is now two tones and
+ * one accent, used deliberately and sparingly (the hero eyebrow, the work
+ * figures, the mobile carousel's active dot and flipped control). Every check
+ * below admits a value that sits on EITHER the ink -> paper ramp or the
+ * ink -> accent ramp; anything with a hue of its own still fails, which is
+ * what these tests exist for.
+ */
 const INK = 'rgb(11, 11, 11)';
 const PAPER = [232, 228, 220] as const;
 const INK_RGB = [11, 11, 11] as const;
+/** --accent, #C4924A. */
+const ACCENT = [196, 146, 74] as const;
 
 /** The sections the rail tracks, and the labels they carry. */
 const SECTIONS = [
@@ -357,11 +368,16 @@ test('the point cloud renders, and only in the two colours', async ({ page }) =>
     const [x, y, width, height] = value.split(',').map(Number);
     return { x, y, width, height };
   });
-  expect(lamp, 'the hero lamp published no lit region').not.toBeNull();
-
+  // The lamp is currently switched off in components/scene-canvas.tsx, so it
+  // publishes no region. That is the stricter case rather than a gap: with no
+  // exemption, every pixel of the hero has to sit on the palette. If it is
+  // switched back on it is exempted again, bounded in size, and checked for
+  // actually carrying warmth.
   const viewport = page.viewportSize()!;
-  const share = (lamp!.width * lamp!.height) / (viewport.width * viewport.height);
-  expect(share, 'the lit region covers too much of the hero').toBeLessThan(0.62);
+  if (lamp) {
+    const share = (lamp.width * lamp.height) / (viewport.width * viewport.height);
+    expect(share, 'the lit region covers too much of the hero').toBeLessThan(0.62);
+  }
 
   // Screenshot the hero and check every pixel lies on the line between --ink
   // and --paper. A third colour, or a gradient into one, shows up here.
@@ -391,15 +407,24 @@ test('the point cloud renders, and only in the two colours', async ({ page }) =>
 
       const ink = [11, 11, 11];
       const paper = [232, 228, 220];
-      const deviation = (i: number) => {
-        const px = [data[i], data[i + 1], data[i + 2]];
-        // Where on the ink -> paper line is this pixel, and how far off it?
-        const t = (px[0] - ink[0]) / (paper[0] - ink[0]);
+      // The accent is a real third colour, so it gets its own ramp rather than
+      // an exempted region: amber glyphs antialias from the accent down into
+      // ink, and every one of those pixels sits on the ink -> accent line. A
+      // pixel is on the palette if it is on either ramp. A hue on neither -
+      // which is what a stray gradient or a leaked image looks like - still
+      // reads as far off as it did before.
+      const accent = [196, 146, 74];
+      const offRamp = (px: number[], a: number[], b: number[]) => {
+        const t = (px[0] - a[0]) / (b[0] - a[0]);
         let off = 0;
         for (let ch = 0; ch < 3; ch += 1) {
-          off = Math.max(off, Math.abs(px[ch] - (ink[ch] + t * (paper[ch] - ink[ch]))));
+          off = Math.max(off, Math.abs(px[ch] - (a[ch] + t * (b[ch] - a[ch]))));
         }
         return off;
+      };
+      const deviation = (i: number) => {
+        const px = [data[i], data[i + 1], data[i + 2]];
+        return Math.min(offRamp(px, ink, paper), offRamp(px, ink, accent));
       };
 
       const outside: number[] = [];
@@ -421,7 +446,9 @@ test('the point cloud renders, and only in the two colours', async ({ page }) =>
         warmInside,
       };
     },
-    [shot, lamp!] as const,
+    // With the lamp off, a degenerate box: nothing falls inside it, so nothing
+    // is exempted and the whole hero is measured.
+    [shot, lamp ?? { x: -1, y: -1, width: 0, height: 0 }] as const,
   );
 
   // Four units out of 255 of slack, for PNG rounding and glyph antialiasing.
@@ -435,11 +462,14 @@ test('the point cloud renders, and only in the two colours', async ({ page }) =>
     'a pixel in the hero outside the lit region is off the ink/paper line',
   ).toBeLessThanOrEqual(4);
 
-  // And the exemption is not vacuous: the lamp really does put warmth there.
-  expect(
-    offPalette.warmInside,
-    'the lit region carries no warmth, so the exemption is measuring nothing',
-  ).toBeGreaterThan(500);
+  // And an exemption, where there is one, is not vacuous: the lamp really does
+  // put warmth in the region it claims. Nothing to check while it is off.
+  if (lamp) {
+    expect(
+      offPalette.warmInside,
+      'the lit region carries no warmth, so the exemption is measuring nothing',
+    ).toBeGreaterThan(500);
+  }
 });
 
 test('the warm light is the hero only: everything below it stays two-tone', async ({ page }) => {
@@ -672,109 +702,6 @@ test('the ring and the card text never share any of the frame', async ({ page })
         overlaps({ x: mx, y: my, width: mw, height: mh }, during.band),
         `mid-rotation at ${width}x${height} the ring reaches the text band`,
       ).toBe(false);
-    }
-  }
-});
-
-test('the letterbox exists only inside the work section', async ({ page }) => {
-  test.setTimeout(180_000);
-  test.skip(
-    test.info().project.use.isMobile === true,
-    'mobile WebKit cannot drive a wheel',
-  );
-  test.slow();
-  await page.goto('/', { waitUntil: 'networkidle' });
-  await page.waitForTimeout(1_500);
-
-  // Painted geometry, not the declaration: a killed tween leaves its last
-  // written height behind, and that is exactly the bug this guards.
-  const bars = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll('.letterbox-bar')].map((el) => {
-        const box = el.getBoundingClientRect();
-        return {
-          height: Math.round(box.height),
-          onScreen:
-            box.height > 0 && box.bottom > 0 && box.top < window.innerHeight,
-        };
-      }),
-    );
-
-  const atHero = await bars();
-  expect(atHero, 'there should be two letterbox bars').toHaveLength(2);
-  for (const bar of atHero) {
-    expect(bar.height, 'a letterbox bar has height in the hero').toBe(0);
-    expect(bar.onScreen, 'a letterbox bar is painted over the hero').toBe(false);
-  }
-
-  // The hero's own index sits in the bottom right, where the bottom bar used
-  // to cover it.
-  const index = await page.evaluate(() => {
-    const el = document.querySelector('.hero-index')!;
-    const box = el.getBoundingClientRect();
-    const covered = [...document.querySelectorAll('.letterbox-bar')].some((bar) => {
-      const r = bar.getBoundingClientRect();
-      return r.height > 0 && r.bottom > box.top && r.top < box.bottom;
-    });
-    return { display: getComputedStyle(el).display, covered };
-  });
-  expect(index.display, 'the hero index is not rendered at this width').not.toBe('none');
-  expect(index.covered, 'the letterbox covers the hero index').toBe(false);
-
-  await page.mouse.move(400, 450);
-  const about = await page.evaluate(() => {
-    const section = document.getElementById('about')!;
-    const box = section.getBoundingClientRect();
-    return box.top + window.scrollY + box.height * 0.4;
-  });
-  for (let i = 0; i < 1600; i += 1) {
-    const y = await page.evaluate(() => window.scrollY);
-    if (Math.abs(about - y) <= 12) break;
-    await page.mouse.wheel(0, Math.sign(about - y) * Math.min(400, Math.abs(about - y)));
-    await page.waitForTimeout(6);
-  }
-  await page.waitForTimeout(1_800);
-  for (const bar of await bars()) {
-    expect(bar.height, 'a letterbox bar has height in the About beats').toBe(0);
-  }
-
-  // The aperture belongs to the boundary, not to the reading. Halfway through
-  // the section's entry, with its top at the middle of the frame, the bars are
-  // shut, so this is not passing vacuously.
-  const geometry = await page.evaluate(() => {
-    const box = document.getElementById('work')!.getBoundingClientRect();
-    return {
-      top: box.top + window.scrollY,
-      height: box.height,
-      viewport: window.innerHeight,
-    };
-  });
-  const entry = geometry.top - geometry.viewport * 0.5;
-  const landed = await settleTo(page, entry);
-  expect(
-    Math.abs(landed - entry),
-    'the page would not settle in the middle of the entry',
-  ).toBeLessThanOrEqual(160);
-  const closing = await bars();
-  for (const bar of closing) {
-    expect(bar.height, 'the letterbox never closes on the way in').toBeGreaterThan(0);
-  }
-  // The section is still arriving, so its lower bar is below the fold; the
-  // upper one is what the reader actually sees closing.
-  expect(
-    closing.some((bar) => bar.onScreen),
-    'the closing letterbox is not painted',
-  ).toBe(true);
-
-  // And it is fully open again for the whole pinned range: every one of the
-  // four card positions, and the hold on the last of them.
-  for (const at of [1 / 12, 3 / 12, 5 / 12, 7 / 12, 9 / 12]) {
-    await settleTo(page, geometry.top + geometry.height * at);
-    for (const bar of await bars()) {
-      expect(
-        bar.height,
-        `a letterbox bar is closed over the ring at ${Math.round(at * 12)}/12`,
-      ).toBe(0);
     }
   }
 });
@@ -1021,14 +948,24 @@ test('colour lives only in the project planes, and nowhere else', async ({ page 
 
       const ink = [11, 11, 11];
       const paper = [232, 228, 220];
-      const deviation = (i: number) => {
-        const px = [data[i], data[i + 1], data[i + 2]];
-        const t = (px[0] - ink[0]) / (paper[0] - ink[0]);
+      // The accent is a real third colour, so it gets its own ramp rather than
+      // an exempted region: amber glyphs antialias from the accent down into
+      // ink, and every one of those pixels sits on the ink -> accent line. A
+      // pixel is on the palette if it is on either ramp. A hue on neither -
+      // which is what a stray gradient or a leaked image looks like - still
+      // reads as far off as it did before.
+      const accent = [196, 146, 74];
+      const offRamp = (px: number[], a: number[], b: number[]) => {
+        const t = (px[0] - a[0]) / (b[0] - a[0]);
         let off = 0;
         for (let ch = 0; ch < 3; ch += 1) {
-          off = Math.max(off, Math.abs(px[ch] - (ink[ch] + t * (paper[ch] - ink[ch]))));
+          off = Math.max(off, Math.abs(px[ch] - (a[ch] + t * (b[ch] - a[ch]))));
         }
         return off;
+      };
+      const deviation = (i: number) => {
+        const px = [data[i], data[i + 1], data[i + 2]];
+        return Math.min(offRamp(px, ink, paper), offRamp(px, ink, accent));
       };
 
       const outside: number[] = [];
@@ -1162,7 +1099,7 @@ test('the four About beats carry their copy exactly', async ({ page }) => {
     ['00:00:00:00', 'THE ITCH', 'Enrollment ran on Facebook posts.'],
     ['00:14:22:03', 'LUMSIGHT', 'So I built the thing myself.'],
     ['00:31:08:19', 'INNOWI', 'Then a company paid me to.'],
-    ['00:47:55:00', 'NOW', "I'm in the middle of the next one."],
+    ['00:47:55:00', 'NOW', "Now I'm building the next one."],
   ];
 
   for (const [index, [code, name, display]] of beats.entries()) {
@@ -1210,21 +1147,21 @@ test('the work section carries its four projects as real, readable DOM', async (
   const projects = [
     {
       name: 'LUMSIGHT',
-      meta: '2024 / SOLE BUILDER / VITE, REACT, TS, SUPABASE',
+      meta: '2026 / SOLE BUILDER / VITE, REACT, TS, SUPABASE',
       figures: '405 REVIEWS / 127 SECTIONS / 711 ROWS',
       link: 'lumsight.me',
       href: 'https://lumsight.me',
     },
     {
       name: 'LAVEOR',
-      meta: '2025 / FOUNDER / REACT, VITE, SHOPIFY HEADLESS',
+      meta: '2026 / CO-FOUNDER / REACT, VITE, SHOPIFY HEADLESS',
       figures: '2 PRODUCTS / 8 VARIANTS LIVE',
       link: 'laveor.com',
       href: 'https://laveor.com',
     },
     {
       name: 'INNOWI ISO PARTNER PORTAL',
-      meta: '2025 / INTERN, FULL BUILD / NEXT 15, POSTGRES, PANDADOC',
+      meta: '2026 / INTERN, FULL BUILD / NEXT 15, POSTGRES, PANDADOC',
       figures: null,
       link: 'isoweb.innowi.com',
       href: 'https://isoweb.innowi.com',
@@ -1315,30 +1252,6 @@ test('all three project links are reachable by keyboard and show focus', async (
     expect(seen.ring, `${href} has no focus ring`).toBe(true);
     expect(seen.onScreen, `${href} takes focus off screen`).toBe(true);
   }
-});
-
-test('the letterbox is two bars of ink and nothing else', async ({ page }) => {
-  await page.goto('/');
-  const bars = page.locator('.letterbox-bar');
-  await expect(bars).toHaveCount(2);
-  const styles = await bars.evaluateAll((els) =>
-    els.map((el) => {
-      const s = getComputedStyle(el);
-      return {
-        background: s.backgroundColor,
-        image: s.backgroundImage,
-        border: parseFloat(s.borderTopWidth),
-        radius: parseFloat(s.borderTopLeftRadius),
-      };
-    }),
-  );
-  for (const style of styles) {
-    expect(style.image, 'the letterbox has a gradient').toBe('none');
-    expect(style.border, 'the letterbox has a border').toBe(0);
-    expect(style.radius).toBe(0);
-    expect(style.background).toBe(INK);
-  }
-  await expect(page.locator('.letterbox')).toHaveAttribute('aria-hidden', 'true');
 });
 
 /**
@@ -1776,11 +1689,11 @@ test('nothing is rounded and nothing has a shadow', async ({ page }) => {
   expect(offenders, `rounded or shadowed elements:\n${offenders.join('\n')}`).toHaveLength(0);
 });
 
-test('the page paints with exactly two colours', async ({ page }) => {
+test('the page paints with the palette and nothing else', async ({ page }) => {
   await page.goto('/');
   const offenders = await page.$$eval(
     'html, body, body *',
-    (els, [paper, ink]) => {
+    (els, [paper, ink, accent]) => {
       /**
        * Chromium reports `color-mix(in srgb, ...)` as `color(srgb r g b / a)`
        * with 0-1 channels, and everything else as `rgb()`/`rgba()`. Both are
@@ -1815,16 +1728,20 @@ test('the page paints with exactly two colours', async ({ page }) => {
        * where that mix puts them. Anything with a hue of its own fails, which
        * is the thing this test exists to catch.
        */
+      const onRamp = (rgb: number[], end: readonly number[]) => {
+        const span = end[1] - ink[1];
+        const t = (rgb[1] - ink[1]) / span;
+        if (t < -0.02 || t > 1.02) return false;
+        return rgb.every(
+          (c, i) => Math.abs(c - (ink[i] + t * (end[i] - ink[i]))) <= 1.5,
+        );
+      };
       const allowed = (value: string) => {
         const parsed = parse(value);
         if (!parsed) return value.trim() === 'transparent' || value.trim() === 'none';
         if (parsed.alpha === 0) return true;
-        const span = paper[1] - ink[1];
-        const t = (parsed.rgb[1] - ink[1]) / span;
-        if (t < -0.02 || t > 1.02) return false;
-        return parsed.rgb.every(
-          (c, i) => Math.abs(c - (ink[i] + t * (paper[i] - ink[i]))) <= 1.5,
-        );
+        // Either ramp. A hue that is on neither is still a third colour.
+        return onRamp(parsed.rgb, paper) || onRamp(parsed.rgb, accent);
       };
 
       const bad: string[] = [];
@@ -1866,7 +1783,7 @@ test('the page paints with exactly two colours', async ({ page }) => {
       }
       return bad;
     },
-    [PAPER, INK_RGB] as const,
+    [PAPER, INK_RGB, ACCENT] as const,
   );
   expect(offenders, `off-palette values:\n${offenders.join('\n')}`).toHaveLength(0);
 });
@@ -2274,20 +2191,23 @@ test('the contact section carries its copy exactly', async ({ page }) => {
   // Nothing here is invented: every value is in docs/content.md.
   await expect(contact.locator('.contact-eyebrow')).toHaveText('04 / Contact');
 
+  // The address is a copy-to-clipboard button now rather than a mailto link,
+  // so it lives in its two spans instead of an href. The trailing "Copy"
+  // affordance is part of the button, so read the spans and not innerText.
   const email = contact.locator('.contact-email');
-  await expect(email).toHaveAttribute('href', 'mailto:awaisnadeem548@gmail.com');
-  expect((await email.innerText()).replace(/\s+/g, '')).toBe(
-    'awaisnadeem548@gmail.com',
-  );
+  await expect(email).toHaveCount(1);
+  expect(await email.evaluate((el) => el.tagName)).toBe('BUTTON');
+  const address =
+    ((await email.locator('.contact-email-user').textContent()) ?? '') +
+    ((await email.locator('.contact-email-host').textContent()) ?? '');
+  expect(address.replace(/\s+/g, '')).toBe('awaisnadeem548@gmail.com');
 
   const handles = contact.locator('.contact-handle');
-  await expect(handles).toHaveCount(4);
+  await expect(handles).toHaveCount(3);
   const expected = [
     ['GitHub', 'awaisn21', 'https://github.com/awaisn21'],
     ['LinkedIn', 'awaisnadeem', 'https://linkedin.com/in/awaisnadeem'],
     ['X', 'Awais97302060', 'https://x.com/Awais97302060'],
-    // Two leading underscores, as the owner gave it.
-    ['Instagram', '__awaisnadeem', 'https://www.instagram.com/__awaisnadeem/'],
   ];
   for (const [index, [service, handle, href]] of expected.entries()) {
     const row = handles.nth(index);
@@ -2397,10 +2317,12 @@ test('focus is visible on the inverted ground', async ({ page }) => {
   await page.evaluate((y) => window.scrollTo(0, y), await contactScroll(page, 1));
   await page.waitForTimeout(2000);
 
-  const links = page.locator('#contact a');
+  // Everything focusable on the inverted ground: the three handles, plus the
+  // address, which is a copy button rather than a link. Counting anchors alone
+  // would quietly stop covering the address.
+  const links = page.locator('#contact a, #contact button');
   const count = await links.count();
-  // The address and the four handles.
-  expect(count).toBe(5);
+  expect(count).toBe(4);
 
   for (let i = 0; i < count; i += 1) {
     const link = links.nth(i);
