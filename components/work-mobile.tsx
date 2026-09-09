@@ -29,7 +29,11 @@ const TOTAL = PROJECTS.length;
 const LAST = TOTAL - 1;
 
 /** Pixels of drag that advance the fan by one card. */
-const DRAG_SPAN = 240;
+const DRAG_SPAN = 190;
+/** Fraction of a card that commits to the next one on release. */
+const COMMIT = 0.2;
+/** Velocity, px/s, that counts as a flick regardless of distance. */
+const FLICK = 260;
 /** Resistance past the first and last card. */
 const EDGE_PULL = 0.32;
 /** Soft settle — low stiffness, high damping, no visible bounce. */
@@ -154,10 +158,25 @@ export default function WorkMobile() {
   const onDragEnd = useCallback(
     (_: PointerEvent | MouseEvent | TouchEvent, info: PanInfo) => {
       const raw = progress.get();
+      // Travelled distance, in cards. Positive is forward (finger left),
+      // negative is back (finger right).
+      const moved = raw - origin.current;
+      // Finger right is positive velocity, which means going back.
       const vel = info.velocity.x;
-      let target = Math.round(raw);
-      if (vel > 350) target = Math.floor(raw);
-      if (vel < -350) target = Math.ceil(raw);
+
+      // Distance decides first, velocity only sharpens it. The drag surface is
+      // pinned (zero-size constraints, no elastic) so the element itself never
+      // moves, and the velocity reported for it understates the gesture —
+      // leaning on velocity made a deliberate, slow swipe fall back to
+      // Math.round, which needs more than half a card of travel to commit.
+      // That asymmetry is why swiping back felt worse than swiping forward.
+      let target: number;
+      if (vel <= -FLICK) target = Math.ceil(raw);
+      else if (vel >= FLICK) target = Math.floor(raw);
+      else if (Math.abs(moved) >= COMMIT)
+        target = moved > 0 ? Math.ceil(raw) : Math.floor(raw);
+      else target = Math.round(raw);
+
       animate(progress, Math.max(0, Math.min(LAST, target)), SETTLE);
     },
     [progress],

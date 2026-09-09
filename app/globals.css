@@ -228,11 +228,20 @@
   text-transform: uppercase;
   border: 1px solid var(--paper-rule);
   transform: translateY(calc(-100% - var(--gap-sm) - var(--focus-offset) * 2));
+  /* The transform alone is not enough to keep this off screen. iOS Safari
+     repaints translated `position: fixed` elements as the URL bar collapses,
+     which pushed the link back into the top-left corner on every scroll.
+     Opacity is unconditional, and neither it nor pointer-events takes the
+     link out of the accessibility tree or stops it taking keyboard focus. */
+  opacity: 0;
+  pointer-events: none;
 }
 
 .skip-link:focus,
 .skip-link:focus-visible {
   transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* --------------------------------------------------------------------------
@@ -1266,7 +1275,10 @@
 /* Drag capture surface — sits above cards */
 .wmc-drag {
   position: absolute;
-  inset: 0;
+  /* Inset horizontally: a rightward drag is "previous card", and it is also
+     iOS Safari's back-navigation gesture. Starting outside the edge gutters
+     keeps the two from competing for the same touch. */
+  inset: 0 26px;
   z-index: 30;
   cursor: grab;
   touch-action: pan-y;
