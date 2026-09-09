@@ -12,6 +12,7 @@
   /* --- The two colours ---------------------------------------------------- */
   --ink: #0B0B0B;
   --paper: #E8E4DC;
+  --accent: #C4924A;
 
   /* --- Opacity levels. The whole tonal range of the site. ----------------- */
   --o-display: 1;
@@ -419,7 +420,7 @@
   font-size: var(--text-meta);
   letter-spacing: var(--tracking-meta);
   text-transform: uppercase;
-  color: var(--lamp-wash);
+  color: var(--accent);
 }
 
 .hero-title {
@@ -905,7 +906,6 @@
 }
 
 .work-meta,
-.work-figures,
 .work-linkline,
 .work-status {
   font-family: var(--font-mono), ui-monospace, monospace;
@@ -914,6 +914,15 @@
   text-transform: uppercase;
   color: var(--paper-faint);
   /* The numbers line up between one card and the next. */
+  font-variant-numeric: tabular-nums;
+}
+
+.work-figures {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: var(--text-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+  color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 
