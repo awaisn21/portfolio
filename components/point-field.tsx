@@ -71,6 +71,13 @@ const TILT_Y = THREE.MathUtils.degToRad(4);
 /** On-screen size of a point, in CSS pixels at one world unit of depth. */
 const POINT_SIZE = 30;
 
+/**
+ * How far inside the height fit the camera sits on a portrait viewport. Under
+ * 1 the lattice is slightly larger than the frame, so its edges — which fade
+ * rather than stop — are pushed off screen and the field reads as full-bleed.
+ */
+const PORTRAIT_OVERFILL = 0.92;
+
 const ALPHA_SCATTER = 0.3;
 const ALPHA_RESOLVED = 0.75;
 
@@ -151,8 +158,18 @@ export function heroDistance(
   const halfFov = THREE.MathUtils.degToRad(fov) / 2;
   const fitHeight = latticeHeight(columns, rows) / 2 / Math.tan(halfFov);
   const fitWidth = LATTICE_WIDTH / 2 / (Math.tan(halfFov) * aspect);
-  // On a narrow viewport, fitting the full width would push the camera so far
-  // back the points vanish, so the lattice is allowed to run off the sides.
+
+  // Portrait. The lattice is half again as wide as it is tall, and the frame
+  // is the other way round, so fitting the width sits the camera roughly
+  // three times further back than fitting the height does — the field ends up
+  // a band floating in the middle of the screen with dead space above and
+  // below. Fit the height instead, a little inside it so the tilt and the
+  // edge falloff still reach the top and bottom, and let the lattice run off
+  // the sides, which is what it is designed to do.
+  if (aspect < 1) return fitHeight * PORTRAIT_OVERFILL;
+
+  // On a narrow landscape viewport, fitting the full width would push the
+  // camera so far back the points vanish, so the lattice runs off the sides.
   return Math.min(Math.max(fitHeight, fitWidth), fitHeight * 1.5);
 }
 

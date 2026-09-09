@@ -687,10 +687,18 @@
     display: none;
   }
 
-  /* The address fits on one line at this size — the 899px rule that breaks
-     it onto two is aimed at tablets. */
+  /* The address fits on one line at this size — the rule that breaks it onto
+     two is scoped to tablets. */
   .contact-email-host {
     display: inline;
+  }
+
+  /* One handle per line. Wrapping put GitHub and LinkedIn side by side and
+     orphaned X on its own row, which read as a broken grid rather than a
+     list. Each rule then sits under its own handle. */
+  .contact-handles {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
@@ -1666,8 +1674,10 @@
   outline-offset: var(--focus-offset);
 }
 
-/* Under 900px the address takes two lines rather than shrinking to fit. */
-@media (max-width: 899px) {
+/* On tablets the address takes two lines rather than shrinking to fit. The
+   lower bound matters: without it this also matched phones and, being later
+   in the sheet at equal specificity, quietly beat the one-line phone rule. */
+@media (min-width: 768px) and (max-width: 899px) {
   .contact-email-host {
     display: block;
   }

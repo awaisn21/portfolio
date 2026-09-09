@@ -1714,13 +1714,16 @@ test('nothing is rounded and nothing has a shadow', async ({ page }) => {
         // either way; anything that does paint has a resolved display.
         if (!s.display || s.display === 'none') return null;
         const radii = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius];
-        // The mobile work carousel is the one place radius is deliberate: the
-        // cards are handled objects in a fan, and the nav dots are dots. The
-        // rule holds everywhere else, which is what this test is for — this is
-        // an allowlist, not a relaxation.
+        // Three deliberate exceptions, and this stays an allowlist rather than
+        // a relaxation — the rule holds everywhere else, which is the point of
+        // the test. The work carousel cards are handled objects in a fan and
+        // the nav dots are dots; the custom cursor is a ring by definition and
+        // only exists on pointer-fine devices, where it is the pointer rather
+        // than a surface on the page.
         const roundedByDesign =
           el.classList.contains('wmc-card-face') ||
-          el.classList.contains('wmc-dot');
+          el.classList.contains('wmc-dot') ||
+          el.classList.contains('cursor-ring');
         const rounded =
           !roundedByDesign && radii.some((r) => parseFloat(r) > 0);
         // The hero's name is the site's one surface rather than a flat fill:
