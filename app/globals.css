@@ -1294,7 +1294,10 @@
   width: 78vw;
   max-width: 310px;
   transform-origin: center bottom;
-  will-change: transform, opacity;
+  /* transform alone: it is what promotes the layer, and opacity on an already
+     promoted layer is free. Naming both just holds four large bitmaps in
+     memory for no gain. */
+  will-change: transform;
   backface-visibility: hidden;
 }
 

@@ -12,14 +12,13 @@
  * made the fan stutter under a drag.
  */
 
-import { useCallback, useRef, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 import {
   useMotionValue,
   useTransform,
   useMotionValueEvent,
   animate,
   motion,
-  type PanInfo,
   type MotionValue,
 } from "motion/react";
 import Image from "next/image";
@@ -54,7 +53,7 @@ interface CardProps {
   depth: number;
 }
 
-function WorkCard({
+const WorkCard = memo(function WorkCard({
   project,
   index,
   isCurrent,
@@ -114,7 +113,7 @@ function WorkCard({
       </div>
     </motion.div>
   );
-}
+});
 
 /* -------------------------------------------------------------------------- */
 
@@ -123,7 +122,14 @@ export default function WorkMobile() {
   const [current, setCurrent] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [report, setReport] = useState(false);
+
+  // Drag state lives in refs: none of it should cost a render.
+  const dragging = useRef(false);
+  const startX = useRef(0);
   const origin = useRef(0);
+  const lastX = useRef(0);
+  const lastT = useRef(0);
+  const velocity = useRef(0);
 
   // Only fires when the settled card actually changes, not every frame.
   useMotionValueEvent(progress, "change", (v) => {
@@ -144,36 +150,58 @@ export default function WorkMobile() {
     }
   });
 
-  const onDragStart = useCallback(() => {
-    origin.current = progress.get();
-  }, [progress]);
-
-  const onDrag = useCallback(
-    (_: PointerEvent | MouseEvent | TouchEvent, info: PanInfo) => {
-      let next = origin.current - info.offset.x / DRAG_SPAN;
-      // Rubber-band rather than a hard stop at either end.
-      if (next < 0) next *= EDGE_PULL;
-      else if (next > LAST) next = LAST + (next - LAST) * EDGE_PULL;
-      progress.set(next);
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!e.isPrimary) return;
+      dragging.current = true;
+      startX.current = e.clientX;
+      origin.current = progress.get();
+      lastX.current = e.clientX;
+      lastT.current = e.timeStamp;
+      velocity.current = 0;
+      // Capture, so a finger that leaves the surface mid-swipe still reports.
+      e.currentTarget.setPointerCapture(e.pointerId);
     },
     [progress],
   );
 
-  const onDragEnd = useCallback(
-    (_: PointerEvent | MouseEvent | TouchEvent, info: PanInfo) => {
+  const onPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!dragging.current) return;
+      let next = origin.current - (e.clientX - startX.current) / DRAG_SPAN;
+      // Rubber-band rather than a hard stop at either end.
+      if (next < 0) next *= EDGE_PULL;
+      else if (next > LAST) next = LAST + (next - LAST) * EDGE_PULL;
+      progress.set(next);
+
+      // Velocity, smoothed. A raw per-event delta over one or two milliseconds
+      // is mostly noise, and the flick threshold reads it directly.
+      const dt = e.timeStamp - lastT.current;
+      if (dt > 0) {
+        const v = ((e.clientX - lastX.current) / dt) * 1000;
+        velocity.current = velocity.current * 0.4 + v * 0.6;
+        lastX.current = e.clientX;
+        lastT.current = e.timeStamp;
+      }
+    },
+    [progress],
+  );
+
+  const onPointerUp = useCallback(
+    () => {
+      if (!dragging.current) return;
+      dragging.current = false;
       const raw = progress.get();
       // Travelled distance, in cards. Positive is forward (finger left),
       // negative is back (finger right).
       const moved = raw - origin.current;
       // Finger right is positive velocity, which means going back.
-      const vel = info.velocity.x;
+      const vel = velocity.current;
 
-      // Distance decides first, velocity only sharpens it. The drag surface is
-      // pinned (zero-size constraints, no elastic) so the element itself never
-      // moves, and the velocity reported for it understates the gesture —
-      // leaning on velocity made a deliberate, slow swipe fall back to
-      // Math.round, which needs more than half a card of travel to commit.
-      // That asymmetry is why swiping back felt worse than swiping forward.
+      // Distance decides first, velocity only sharpens it. Math.round alone
+      // needs more than half a card of travel before it commits, which made a
+      // slow, deliberate swipe snap back — and a swipe off the last card is
+      // exactly the deliberate kind. Both directions run this same path.
       let target: number;
       if (vel <= -FLICK) target = Math.ceil(raw);
       else if (vel >= FLICK) target = Math.floor(raw);
@@ -211,17 +239,17 @@ export default function WorkMobile() {
       </div>
 
       <div className="wmc-stage">
-        {/* Drag surface. Elastic 0 so the surface itself never transforms —
-            one less animated element per frame. */}
-        <motion.div
+        {/* Drag surface. Plain pointer events rather than Framer's drag: the
+            surface is pinned anyway (it never moves), so all the drag
+            machinery bought here was a layout projection measured on every
+            touch-down, which is exactly where a swipe felt like it caught.
+            Reading clientX directly is a subtraction per move. */}
+        <div
           className="wmc-drag"
-          drag="x"
-          dragConstraints={{ left: 0, right: 0 }}
-          dragElastic={0}
-          dragMomentum={false}
-          onDragStart={onDragStart}
-          onDrag={onDrag}
-          onDragEnd={onDragEnd}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
         />
         {PROJECTS.map((project, index) => (
           <WorkCard

@@ -66,13 +66,22 @@ function useMediaQuery(query: string): boolean {
   );
 }
 
-/** The centred project, as a React value the copy below the ring can render. */
-function useCentred(): number {
-  return useSyncExternalStore(
-    (listener) => ringStore.subscribe(listener),
-    () => ringStore.getCentred(),
-    () => 0,
+/**
+ * The centred project, as a React value the copy below the ring can render.
+ *
+ * Subscribed only while the ring is the thing on screen. The mobile carousel
+ * also announces to the store (so the audio mark plays on a swipe), and every
+ * announcement here would re-render this whole subtree — four cards, the copy
+ * block, the modal — mid-swipe, for a value that only ever renders inside an
+ * `interactive` branch. Under 768px there is nothing here to keep in step.
+ */
+function useCentred(active: boolean): number {
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      active ? ringStore.subscribe(listener) : () => {},
+    [active],
   );
+  return useSyncExternalStore(subscribe, () => ringStore.getCentred(), () => 0);
 }
 
 export default function Work() {
@@ -80,11 +89,10 @@ export default function Work() {
   const cardRef = useRef<HTMLDivElement>(null);
   const compact = useMediaQuery(COMPACT_QUERY);
   const reduced = useMediaQuery(REDUCED_QUERY);
-  const centred = useCentred();
+  const interactive = !compact && !reduced;
+  const centred = useCentred(interactive);
   const [modalOpen, setModalOpen] = useState(false);
   const [inSection, setInSection] = useState(false);
-
-  const interactive = !compact && !reduced;
   const project = PROJECTS[centred];
 
   // Show the floating CTA only while the work section is visible.
