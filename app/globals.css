@@ -662,6 +662,17 @@
 }
 
 @media (max-width: 767px) {
+  /* Ring CTA is desktop-only — the ring doesn't exist on mobile */
+  .work-cta {
+    display: none;
+  }
+
+  /* Hide the 3-D canvas on mobile — it's never interactive there,
+     and iOS rubber-band scroll would bleed the point cloud through */
+  .scene-canvas {
+    display: none;
+  }
+
   .sound-invitation-full {
     display: none;
   }
@@ -844,8 +855,6 @@
    viewports above exist to give the ring room to turn, and there is no ring. */
 .work.work-stacked {
   min-height: 0;
-  height: 100svh;
-  overflow: hidden;
   justify-content: flex-start;
 }
 
@@ -1191,138 +1200,149 @@
 /* Under 768px the list is the section: no ring, plain images, copy below. */
 
 /* ==========================================================================
-   Mobile work carousel (WorkMobile) — compact viewports only
+   Mobile work — horizontal card carousel (WorkMobile)
    ========================================================================== */
 
-.wmc-carousel {
-  position: absolute;
-  inset: 0;
-  overflow-y: scroll;
-  scroll-snap-type: y mandatory;
-  -webkit-overflow-scrolling: touch;
-  /* Hide the scrollbar visually — navigation is gestural */
-  scrollbar-width: none;
+/* Outer wrapper — sits below the hero in normal page flow on mobile */
+.wmc-root {
+  padding: 0 0 3.5rem;
 }
 
-.wmc-carousel::-webkit-scrollbar {
+/* Header row */
+.wmc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 1.5rem 1.1rem;
+}
+
+.wmc-label {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.55rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--paper-faint);
+}
+
+.wmc-count {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.55rem;
+  letter-spacing: 0.1em;
+  color: var(--paper-faint);
+}
+
+/* Horizontal scroll track */
+.wmc-track {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: scroll;
+  scroll-snap-type: x mandatory;
+  scroll-padding-left: 1.5rem;
+  padding: 0 1.5rem;
+  padding-right: calc(1.5rem + 8vw);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.wmc-track::-webkit-scrollbar {
   display: none;
 }
 
-.wmc-slide {
-  height: 100svh;
+/* Individual card */
+.wmc-card {
+  flex: 0 0 78vw;
   scroll-snap-align: start;
   scroll-snap-stop: always;
-  position: relative;
+  border: 1px solid var(--paper-rule);
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
-/* Background plane image */
-.wmc-bg {
-  position: absolute;
-  inset: 0;
+/* Image area */
+.wmc-card-img {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
-/* Gradient: transparent at top, solid ink at bottom — text always legible */
-.wmc-overlay {
+/* Card index number — top right of image */
+.wmc-card-num {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to top,
-    rgba(11,11,11,1) 0%,
-    rgba(11,11,11,0.75) 35%,
-    rgba(11,11,11,0.35) 60%,
-    rgba(11,11,11,0) 100%
-  );
+  top: 0.8rem;
+  right: 0.85rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.5rem;
+  letter-spacing: 0.14em;
+  color: rgba(232, 228, 220, 0.45);
   z-index: 1;
 }
 
-/* Position counter — top right */
-.wmc-counter {
-  position: absolute;
-  top: 1.75rem;
-  right: 1.75rem;
-  z-index: 2;
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.58rem;
-  letter-spacing: 0.16em;
-  color: var(--paper-faint);
-  display: flex;
-  align-items: center;
-  gap: 0.35em;
-}
-
-.wmc-counter-sep {
-  opacity: 0.45;
-}
-
-/* Text block — pinned to bottom */
-.wmc-content {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  padding: 0 1.75rem 3.5rem;
+/* Text body */
+.wmc-card-body {
+  padding: 1rem 1.1rem 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.3rem;
+  background: var(--ink);
+  flex: 1;
 }
 
-.wmc-name {
+.wmc-card-name {
   font-family: var(--font-signature), var(--font-display), ui-serif, Georgia, serif;
-  font-size: clamp(2.6rem, 12vw, 4.5rem);
+  font-size: clamp(1.75rem, 6.5vw, 2.25rem);
   font-weight: 400;
-  line-height: 0.88;
+  line-height: 0.9;
   letter-spacing: -0.02em;
   color: var(--paper);
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.25rem;
   text-wrap: balance;
 }
 
-.wmc-meta {
+.wmc-card-meta {
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.58rem;
-  letter-spacing: 0.12em;
+  font-size: 0.5rem;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--paper-faint);
+  line-height: 1.55;
 }
 
-.wmc-desc {
-  font-size: clamp(0.8rem, 3.5vw, 0.9rem);
+.wmc-card-desc {
+  font-size: clamp(0.75rem, 3.2vw, 0.82rem);
   line-height: 1.5;
   color: var(--paper-quiet);
-  max-width: 34ch;
+  margin-top: 0.1rem;
 }
 
-.wmc-figures {
+.wmc-card-figures {
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.58rem;
+  font-size: 0.52rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 
-.wmc-footer {
-  margin-top: 0.6rem;
+.wmc-card-foot {
+  margin-top: 0.55rem;
 }
 
-.wmc-link {
+.wmc-card-link {
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.65rem;
+  font-size: 0.58rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--paper-quiet);
   text-decoration: none;
   border-bottom: 1px solid var(--paper-rule);
-  padding-bottom: 0.15em;
+  padding-bottom: 0.12em;
 }
 
-.wmc-status {
+.wmc-card-status {
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 0.65rem;
+  font-size: 0.58rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--paper-faint);
