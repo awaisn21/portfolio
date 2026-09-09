@@ -35,6 +35,15 @@ const DRAG_SPAN = 190;
 const COMMIT = 0.2;
 /** Velocity, px/s, that counts as a flick regardless of distance. */
 const FLICK = 260;
+/**
+ * How far past the committed card the fan must travel before the next one
+ * takes over. Rounding at the midpoint is what made the fan flicker: a resting
+ * finger jitters a pixel either way, the rounded index flips back and forth,
+ * and every flip restacks all four cards and fires the audio mark again.
+ */
+const COMMIT_BAND = 0.6;
+/** A finger still for this long before lifting has stopped, whatever it was doing. */
+const REST_MS = 90;
 /** Resistance past the first and last card. */
 const EDGE_PULL = 0.32;
 /** Soft settle — low stiffness, high damping, no visible bounce. */
@@ -124,7 +133,8 @@ export default function WorkMobile() {
   const [report, setReport] = useState(false);
 
   // Drag state lives in refs: none of it should cost a render.
-  const dragging = useRef(false);
+  /** The pointer that owns the gesture; a second finger is ignored outright. */
+  const pointer = useRef<number | null>(null);
   const startX = useRef(0);
   const origin = useRef(0);
   /** The settled card the gesture began from. One swipe never leaves ±1 of it. */
@@ -132,47 +142,59 @@ export default function WorkMobile() {
   const lastX = useRef(0);
   const lastT = useRef(0);
   const velocity = useRef(0);
+  /** The settle in flight, so a new gesture can take the value back from it. */
+  const settle = useRef<ReturnType<typeof animate> | null>(null);
+  /** The committed card, readable from a handler without re-subscribing it. */
+  const committed = useRef(0);
 
-  // Only fires when the settled card actually changes, not every frame.
+  const stopSettle = useCallback(() => {
+    settle.current?.stop();
+    settle.current = null;
+  }, []);
+
+  // Hysteresis rather than Math.round: the card commits only once the fan is
+  // clearly past it, and then stays committed. See COMMIT_BAND.
   useMotionValueEvent(progress, "change", (v) => {
+    const from = committed.current;
+    if (Math.abs(v - from) < COMMIT_BAND) return;
     const idx = Math.max(0, Math.min(LAST, Math.round(v)));
-    if (idx !== current) {
-      setCurrent(idx);
-      setFlipped(false);
-      setReport(false);
-      // The mark that plays when the desktop ring settles on a new card.
-      // sound-toggle subscribes to ringStore and ticks on every announcement,
-      // but the store only announces from advance(), which is the ring's own
-      // per-frame loop — and the ring is not rendered under 768px. So nothing
-      // ever moved the store here and the carousel was silent. dragTo sets the
-      // position outright and announces, which is the whole of what this
-      // carousel needs from the store: no ring is listening on mobile, and
-      // announce() still fires once per card, never per frame.
-      ringStore.dragTo(idx);
-    }
+    if (idx === from) return;
+    committed.current = idx;
+    setCurrent(idx);
+    setFlipped(false);
+    setReport(false);
+    // The mark the desktop ring plays when it settles on a new card.
+    // sound-toggle subscribes to ringStore, but the store only announces from
+    // advance() — the ring's per-frame loop — and the ring is not rendered
+    // under 768px. dragTo sets the position outright and announces once.
+    ringStore.dragTo(idx);
   });
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!e.isPrimary) return;
-      dragging.current = true;
+      if (pointer.current !== null || !e.isPrimary) return;
+      // Take the value back from a settle still in flight. Without this the
+      // spring and the finger both write progress on the same frames, which is
+      // the judder you get grabbing the fan straight after a hard swipe.
+      stopSettle();
+      pointer.current = e.pointerId;
       startX.current = e.clientX;
       origin.current = progress.get();
       // Rounded, so grabbing the fan mid-flight still anchors the gesture to a
       // real card rather than to wherever the animation happened to be.
       base.current = Math.max(0, Math.min(LAST, Math.round(progress.get())));
       lastX.current = e.clientX;
-      lastT.current = e.timeStamp;
+      lastT.current = performance.now();
       velocity.current = 0;
       // Capture, so a finger that leaves the surface mid-swipe still reports.
       e.currentTarget.setPointerCapture(e.pointerId);
     },
-    [progress],
+    [progress, stopSettle],
   );
 
   const onPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!dragging.current) return;
+      if (e.pointerId !== pointer.current) return;
       let next = origin.current - (e.clientX - startX.current) / DRAG_SPAN;
 
       // One card per gesture. Past a single card the fan resists instead of
@@ -191,27 +213,33 @@ export default function WorkMobile() {
 
       // Velocity, smoothed. A raw per-event delta over one or two milliseconds
       // is mostly noise, and the flick threshold reads it directly.
-      const dt = e.timeStamp - lastT.current;
+      const now = performance.now();
+      const dt = now - lastT.current;
       if (dt > 0) {
         const v = ((e.clientX - lastX.current) / dt) * 1000;
         velocity.current = velocity.current * 0.4 + v * 0.6;
         lastX.current = e.clientX;
-        lastT.current = e.timeStamp;
+        lastT.current = now;
       }
     },
     [progress],
   );
 
   const onPointerUp = useCallback(
-    () => {
-      if (!dragging.current) return;
-      dragging.current = false;
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerId !== pointer.current) return;
+      pointer.current = null;
       const raw = progress.get();
       // Travelled distance, in cards. Positive is forward (finger left),
       // negative is back (finger right).
       const moved = raw - origin.current;
+      // A finger that came to rest before lifting is not a flick, however fast
+      // it was moving beforehand. No pointermove fires while it is held still,
+      // so velocity kept the value it had at the start of the gesture and a
+      // hard-swipe-then-hold released as though it were still travelling.
       // Finger right is positive velocity, which means going back.
-      const vel = velocity.current;
+      const idle = performance.now() - lastT.current;
+      const vel = idle > REST_MS ? 0 : velocity.current;
 
       // Distance decides first, velocity only sharpens it. Math.round alone
       // needs more than half a card of travel before it commits, which made a
@@ -227,17 +255,19 @@ export default function WorkMobile() {
       // A flick can round past the window the drag was held inside, so the
       // one-card rule is enforced here too, not only while dragging.
       target = Math.max(base.current - 1, Math.min(base.current + 1, target));
-      animate(progress, Math.max(0, Math.min(LAST, target)), SETTLE);
+      target = Math.max(0, Math.min(LAST, target));
+      settle.current = animate(progress, target, SETTLE);
     },
     [progress],
   );
 
   const goTo = useCallback(
     (idx: number) => {
+      stopSettle();
       setFlipped(false);
-      animate(progress, idx, SETTLE);
+      settle.current = animate(progress, idx, SETTLE);
     },
-    [progress],
+    [progress, stopSettle],
   );
 
   const active = PROJECTS[current];
