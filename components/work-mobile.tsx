@@ -29,8 +29,17 @@ import { ringStore } from "@/components/work-ring";
 const TOTAL = PROJECTS.length;
 const LAST = TOTAL - 1;
 
-/** Pixels of drag that advance the fan by one card. */
-const DRAG_SPAN = 190;
+/**
+ * Pixels of drag that advance the fan by one card.
+ *
+ * This is most of what "the card settles with a lag" actually is. At 190 a
+ * typical 90px thumb swipe moved the fan under half a card, so the spring was
+ * left to cover the larger half on its own — the finger let go early and the
+ * card drifted the rest of the way by itself. At 140 the same swipe covers
+ * about two thirds and the fan reads as following the thumb rather than
+ * catching up to it.
+ */
+const DRAG_SPAN = 140;
 /** Fraction of a card that commits to the next one on release. */
 const COMMIT = 0.2;
 /** Velocity, px/s, that counts as a flick regardless of distance. */
@@ -46,8 +55,14 @@ const COMMIT_BAND = 0.6;
 const REST_MS = 90;
 /** Resistance past the first and last card. */
 const EDGE_PULL = 0.32;
-/** Soft settle — low stiffness, high damping, no visible bounce. */
-const SETTLE = { type: "spring", stiffness: 170, damping: 26, mass: 0.9 } as const;
+/**
+ * The settle. Damping ratio 0.86 rather than the 1.05 this was: over 1 the
+ * spring is overdamped and approaches its target asymptotically, which is
+ * precisely what reads as lag — it creeps the last few percent instead of
+ * arriving. Just under 1 it lands, with an overshoot too small to see as a
+ * bounce, and the natural frequency is up from 13.7 to 19.4 rad/s besides.
+ */
+const SETTLE = { type: "spring", stiffness: 340, damping: 30, mass: 0.9 } as const;
 
 type Project = (typeof PROJECTS)[0];
 
