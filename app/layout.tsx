@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Inter, JetBrains_Mono, Playfair_Display } from "next/font/google";
+import { Archivo, Cormorant, Inter, JetBrains_Mono } from "next/font/google";
 import Cursor from "@/components/cursor";
 import { profile } from "@/lib/content";
 import { siteUrl } from "@/lib/site";
@@ -22,10 +22,10 @@ const archivo = Archivo({
   display: "swap",
 });
 
-const playfairDisplay = Playfair_Display({
+const cormorant = Cormorant({
   variable: "--font-signature",
   subsets: ["latin"],
-  weight: "400",
+  weight: ["300", "400"],
   display: "swap",
 });
 
@@ -39,7 +39,7 @@ const inter = Inter({
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-mono",
   subsets: ["latin"],
-  weight: "400",
+  weight: ["300", "400"],
   display: "swap",
 });
 
@@ -96,7 +96,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${archivo.variable} ${playfairDisplay.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased`}
+      className={`${archivo.variable} ${cormorant.variable} ${inter.variable} ${jetbrainsMono.variable} antialiased`}
     >
       <body>
         <Cursor />
