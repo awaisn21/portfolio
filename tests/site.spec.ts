@@ -112,7 +112,19 @@ test('no horizontal scroll anywhere down the page', async ({ page }) => {
 test('every image has alt text', async ({ page }) => {
   await page.goto('/');
   const missing = await page.$$eval('img', (imgs) =>
-    imgs.filter((i) => !i.getAttribute('alt')).map((i) => i.getAttribute('src') ?? '?'),
+    imgs
+      .filter((i) => {
+        const alt = i.getAttribute('alt');
+        // No attribute at all is always a miss.
+        if (alt === null) return true;
+        if (alt.trim() !== '') return false;
+        // An explicit empty alt is the correct marking for a decorative
+        // image. Accept it only where it is decorative by construction:
+        // inside an aria-hidden subtree, where the accessible copy lives
+        // elsewhere. An empty alt anywhere else is still a miss.
+        return !i.closest('[aria-hidden="true"]');
+      })
+      .map((i) => i.getAttribute('src') ?? '?'),
   );
   expect(missing, `images missing alt: ${missing.join(', ')}`).toHaveLength(0);
 });
@@ -1276,7 +1288,10 @@ test('all three project links are reachable by keyboard and show focus', async (
   expect(hrefs.size, `distinct project links: ${[...hrefs].join(', ')}`).toBe(3);
 
   for (const href of ['https://lumsight.me', 'https://isoweb.innowi.com', 'https://laveor.com']) {
-    const link = page.locator(`section#work a[href="${href}"]`);
+    // Scoped to the semantic list: mobile also surfaces the centred project's
+    // link in the carousel controls, so a bare href selector matches twice
+    // there. The list is the canonical keyboard path on every viewport.
+    const link = page.locator(`section#work ul a[href="${href}"]`);
     await link.focus();
     const focused = await page.evaluate(
       (target) => document.activeElement?.getAttribute('href') === target,
