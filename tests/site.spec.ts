@@ -407,24 +407,47 @@ test('the point cloud renders, and only in the two colours', async ({ page }) =>
 
       const ink = [11, 11, 11];
       const paper = [232, 228, 220];
-      // The accent is a real third colour, so it gets its own ramp rather than
-      // an exempted region: amber glyphs antialias from the accent down into
-      // ink, and every one of those pixels sits on the ink -> accent line. A
-      // pixel is on the palette if it is on either ramp. A hue on neither -
-      // which is what a stray gradient or a leaked image looks like - still
-      // reads as far off as it did before.
+      // Three palette colours, so the legal region is the triangle they span in
+      // RGB, not a pair of lines through ink. Two ramps covered the body of the
+      // amber type - p999 passed on them - but not its edges: a glyph edge
+      // sitting over a lit point of the cloud is a blend of accent AND paper,
+      // which is on neither ramp while being an entirely honest composite of
+      // the palette. Those were the handful of pixels blowing the max.
+      //
+      // So: solve the pixel as a combination of the three, clamp into the
+      // triangle, and measure the residual. The clamp is approximate and errs
+      // strict - it reports at least the true distance, never less - so a
+      // genuine fourth colour still cannot pass through it.
       const accent = [196, 146, 74];
-      const offRamp = (px: number[], a: number[], b: number[]) => {
-        const t = (px[0] - a[0]) / (b[0] - a[0]);
+      const e1 = [paper[0] - ink[0], paper[1] - ink[1], paper[2] - ink[2]];
+      const e2 = [accent[0] - ink[0], accent[1] - ink[1], accent[2] - ink[2]];
+      const dot3 = (p: number[], q: number[]) =>
+        p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+      const aa = dot3(e1, e1);
+      const ab = dot3(e1, e2);
+      const bbb = dot3(e2, e2);
+      const det = aa * bbb - ab * ab;
+      const deviation = (i: number) => {
+        const d = [data[i] - ink[0], data[i + 1] - ink[1], data[i + 2] - ink[2]];
+        const d1 = dot3(d, e1);
+        const d2 = dot3(d, e2);
+        let u = (bbb * d1 - ab * d2) / det;
+        let v = (aa * d2 - ab * d1) / det;
+        u = Math.max(0, Math.min(1, u));
+        v = Math.max(0, Math.min(1, v));
+        if (u + v > 1) {
+          const sum = u + v;
+          u /= sum;
+          v /= sum;
+        }
         let off = 0;
         for (let ch = 0; ch < 3; ch += 1) {
-          off = Math.max(off, Math.abs(px[ch] - (a[ch] + t * (b[ch] - a[ch]))));
+          off = Math.max(
+            off,
+            Math.abs(data[i + ch] - (ink[ch] + u * e1[ch] + v * e2[ch])),
+          );
         }
         return off;
-      };
-      const deviation = (i: number) => {
-        const px = [data[i], data[i + 1], data[i + 2]];
-        return Math.min(offRamp(px, ink, paper), offRamp(px, ink, accent));
       };
 
       const outside: number[] = [];
@@ -948,24 +971,47 @@ test('colour lives only in the project planes, and nowhere else', async ({ page 
 
       const ink = [11, 11, 11];
       const paper = [232, 228, 220];
-      // The accent is a real third colour, so it gets its own ramp rather than
-      // an exempted region: amber glyphs antialias from the accent down into
-      // ink, and every one of those pixels sits on the ink -> accent line. A
-      // pixel is on the palette if it is on either ramp. A hue on neither -
-      // which is what a stray gradient or a leaked image looks like - still
-      // reads as far off as it did before.
+      // Three palette colours, so the legal region is the triangle they span in
+      // RGB, not a pair of lines through ink. Two ramps covered the body of the
+      // amber type - p999 passed on them - but not its edges: a glyph edge
+      // sitting over a lit point of the cloud is a blend of accent AND paper,
+      // which is on neither ramp while being an entirely honest composite of
+      // the palette. Those were the handful of pixels blowing the max.
+      //
+      // So: solve the pixel as a combination of the three, clamp into the
+      // triangle, and measure the residual. The clamp is approximate and errs
+      // strict - it reports at least the true distance, never less - so a
+      // genuine fourth colour still cannot pass through it.
       const accent = [196, 146, 74];
-      const offRamp = (px: number[], a: number[], b: number[]) => {
-        const t = (px[0] - a[0]) / (b[0] - a[0]);
+      const e1 = [paper[0] - ink[0], paper[1] - ink[1], paper[2] - ink[2]];
+      const e2 = [accent[0] - ink[0], accent[1] - ink[1], accent[2] - ink[2]];
+      const dot3 = (p: number[], q: number[]) =>
+        p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+      const aa = dot3(e1, e1);
+      const ab = dot3(e1, e2);
+      const bbb = dot3(e2, e2);
+      const det = aa * bbb - ab * ab;
+      const deviation = (i: number) => {
+        const d = [data[i] - ink[0], data[i + 1] - ink[1], data[i + 2] - ink[2]];
+        const d1 = dot3(d, e1);
+        const d2 = dot3(d, e2);
+        let u = (bbb * d1 - ab * d2) / det;
+        let v = (aa * d2 - ab * d1) / det;
+        u = Math.max(0, Math.min(1, u));
+        v = Math.max(0, Math.min(1, v));
+        if (u + v > 1) {
+          const sum = u + v;
+          u /= sum;
+          v /= sum;
+        }
         let off = 0;
         for (let ch = 0; ch < 3; ch += 1) {
-          off = Math.max(off, Math.abs(px[ch] - (a[ch] + t * (b[ch] - a[ch]))));
+          off = Math.max(
+            off,
+            Math.abs(data[i + ch] - (ink[ch] + u * e1[ch] + v * e2[ch])),
+          );
         }
         return off;
-      };
-      const deviation = (i: number) => {
-        const px = [data[i], data[i + 1], data[i + 2]];
-        return Math.min(offRamp(px, ink, paper), offRamp(px, ink, accent));
       };
 
       const outside: number[] = [];

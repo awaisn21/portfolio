@@ -1701,9 +1701,13 @@
   color: var(--ink-faint);
 }
 
-/* The ground is inverted here, so the ring that says where focus is has to
-   be as well. --paper on --paper would be no ring at all. */
-.contact a:focus-visible {
+/* The ground is inverted here, so the ring that says where focus is has to be
+   as well. --paper on --paper would be no ring at all — which is exactly what
+   the address had after it became a copy button: it stopped matching this
+   anchor-only rule and fell through to the global --paper ring, invisible on
+   the paper ground. Any focusable on this ground, not just links. */
+.contact a:focus-visible,
+.contact button:focus-visible {
   outline: var(--focus-width) solid var(--ink);
   outline-offset: var(--focus-offset);
 }
