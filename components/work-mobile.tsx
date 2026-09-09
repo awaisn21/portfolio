@@ -127,6 +127,8 @@ export default function WorkMobile() {
   const dragging = useRef(false);
   const startX = useRef(0);
   const origin = useRef(0);
+  /** The settled card the gesture began from. One swipe never leaves ±1 of it. */
+  const base = useRef(0);
   const lastX = useRef(0);
   const lastT = useRef(0);
   const velocity = useRef(0);
@@ -156,6 +158,9 @@ export default function WorkMobile() {
       dragging.current = true;
       startX.current = e.clientX;
       origin.current = progress.get();
+      // Rounded, so grabbing the fan mid-flight still anchors the gesture to a
+      // real card rather than to wherever the animation happened to be.
+      base.current = Math.max(0, Math.min(LAST, Math.round(progress.get())));
       lastX.current = e.clientX;
       lastT.current = e.timeStamp;
       velocity.current = 0;
@@ -169,9 +174,19 @@ export default function WorkMobile() {
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!dragging.current) return;
       let next = origin.current - (e.clientX - startX.current) / DRAG_SPAN;
-      // Rubber-band rather than a hard stop at either end.
+
+      // One card per gesture. Past a single card the fan resists instead of
+      // running on, so a hard swipe arrives at the neighbour rather than
+      // skidding two or three along and settling somewhere unintended.
+      const lo = base.current - 1;
+      const hi = base.current + 1;
+      if (next < lo) next = lo + (next - lo) * EDGE_PULL;
+      else if (next > hi) next = hi + (next - hi) * EDGE_PULL;
+
+      // The same resistance again at the ends of the list.
       if (next < 0) next *= EDGE_PULL;
       else if (next > LAST) next = LAST + (next - LAST) * EDGE_PULL;
+
       progress.set(next);
 
       // Velocity, smoothed. A raw per-event delta over one or two milliseconds
@@ -209,6 +224,9 @@ export default function WorkMobile() {
         target = moved > 0 ? Math.ceil(raw) : Math.floor(raw);
       else target = Math.round(raw);
 
+      // A flick can round past the window the drag was held inside, so the
+      // one-card rule is enforced here too, not only while dragging.
+      target = Math.max(base.current - 1, Math.min(base.current + 1, target));
       animate(progress, Math.max(0, Math.min(LAST, target)), SETTLE);
     },
     [progress],
