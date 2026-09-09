@@ -1,7 +1,11 @@
 "use client";
 
 /**
- * Project detail modal — opens from the floating CTA in work.tsx.
+ * Project detail modal.
+ *
+ * Two entry points: the floating ring CTA on desktop (work.tsx), and the
+ * "Full report" control under the mobile carousel (work-mobile.tsx). Without
+ * the second, role/problem/built/stack render nowhere on a phone.
  *
  * Deliberately does not repeat the card copy. The card shows the one-liner
  * and the figures. The modal goes one layer deeper: the how, the decisions,

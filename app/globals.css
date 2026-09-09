@@ -1424,10 +1424,13 @@
   color: var(--paper-faint);
 }
 
-/* Controls row */
+/* Controls row — two actions, and the only tappable things in the carousel.
+   The drag surface covers the cards, so nothing on a card face can receive a
+   tap; controls live out here instead. */
 .wmc-controls {
   display: flex;
   justify-content: center;
+  gap: 0.5rem;
   padding: 1.15rem 0 0.4rem;
 }
 
@@ -1444,7 +1447,15 @@
   border: 1px solid var(--paper-rule);
   padding: 0.5rem 0.9rem;
   cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
   transition: color 200ms, border-color 200ms;
+}
+
+/* "IN BUILD" and the like: same shape, nothing to press. */
+.wmc-flip-btn--static {
+  cursor: default;
+  opacity: 0.55;
 }
 .wmc-flip-btn:hover,
 .wmc-flip-btn--flipped {

@@ -24,6 +24,7 @@ import {
 } from "motion/react";
 import Image from "next/image";
 import { PROJECTS, planeSrc } from "@/components/work-list";
+import WorkModal from "@/components/work-modal";
 
 const TOTAL = PROJECTS.length;
 const LAST = TOTAL - 1;
@@ -98,23 +99,14 @@ function WorkCard({
           </div>
         </div>
 
-        {/* ── BACK ── */}
+        {/* ── BACK ──
+            Copy only. Anything tappable belongs in the controls row below the
+            stage: the drag surface covers the cards, so a control on a card
+            face never receives the tap. */}
         <div className="wmc-card-face wmc-card-back">
           <div className="wmc-card-body wmc-card-back-body">
             <h3 className="wmc-card-name">{project.name}</h3>
             <p className="wmc-card-desc">{project.description}</p>
-            {project.href ? (
-              <a
-                className="wmc-card-link"
-                href={project.href}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {project.linkLabel}&nbsp;↗
-              </a>
-            ) : (
-              <span className="wmc-card-status">{project.linkLabel}</span>
-            )}
           </div>
         </div>
 
@@ -129,6 +121,7 @@ export default function WorkMobile() {
   const progress = useMotionValue(0);
   const [current, setCurrent] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [report, setReport] = useState(false);
   const origin = useRef(0);
 
   // Only fires when the settled card actually changes, not every frame.
@@ -137,6 +130,7 @@ export default function WorkMobile() {
     if (idx !== current) {
       setCurrent(idx);
       setFlipped(false);
+      setReport(false);
     }
   });
 
@@ -190,7 +184,13 @@ export default function WorkMobile() {
     [progress],
   );
 
+  const active = PROJECTS[current];
+
   return (
+    <>
+    {/* The carousel is aria-hidden: WorkList (work-semantics) is the
+        accessible layer. The modal must therefore sit outside it — a dialog
+        inside an aria-hidden subtree is invisible to a screen reader. */}
     <div className="wmc-root" aria-hidden="true">
 
       <div className="wmc-header">
@@ -226,12 +226,14 @@ export default function WorkMobile() {
         ))}
       </div>
 
-      {/* Outside the stage so it clears the drag surface. */}
+      {/* Outside the stage so these clear the drag surface. Two actions per
+          face: the front reaches the live site without a tap spent getting
+          there, the back reaches the full report. */}
       <div className="wmc-controls">
         <button
           className={`wmc-flip-btn${flipped ? " wmc-flip-btn--flipped" : ""}`}
           onClick={() => setFlipped((f) => !f)}
-          aria-label={flipped ? "Back to image" : "Show project details"}
+          aria-label={flipped ? "Back to image" : "Show project overview"}
         >
           <svg
             width="12" height="12" viewBox="0 0 24 24"
@@ -249,8 +251,33 @@ export default function WorkMobile() {
               </>
             )}
           </svg>
-          <span>{flipped ? "Back" : "Details"}</span>
+          <span>{flipped ? "Back" : "Overview"}</span>
         </button>
+
+        {flipped ? (
+          <button
+            className="wmc-flip-btn"
+            onClick={() => setReport(true)}
+            aria-label={`Full report for ${active.name}`}
+          >
+            <span>Full report</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        ) : active.href ? (
+          <a
+            className="wmc-flip-btn"
+            href={active.href}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <span>{active.linkLabel}</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        ) : (
+          <span className="wmc-flip-btn wmc-flip-btn--static">
+            {active.linkLabel}
+          </span>
+        )}
       </div>
 
       <div className="wmc-dots">
@@ -265,5 +292,10 @@ export default function WorkMobile() {
       </div>
 
     </div>
+
+    {report ? (
+      <WorkModal project={active} onClose={() => setReport(false)} />
+    ) : null}
+    </>
   );
 }
