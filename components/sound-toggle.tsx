@@ -32,8 +32,14 @@ const HINT_KEY = "ambience-hint";
 const HINT_DELAY = 2000;
 const HINT_HOLD = 4000;
 
-/** The invitation waits longer still, so it does not compete with the name. */
-const INVITE_DELAY = 2500;
+/**
+ * The invitation is the only thing that tells a reader there is sound here, and
+ * it is gated on still being in the hero. At 2.5s it was landing after a good
+ * number of readers had already started scrolling, so it was never seen. Short
+ * enough now to beat a scroll; still behind the eyebrow, so it does not arrive
+ * on top of the first paint.
+ */
+const INVITE_DELAY = 800;
 
 /**
  * How far a pointer may travel between down and up and still count as a tap.

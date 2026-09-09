@@ -1148,7 +1148,7 @@ test('the work section carries its four projects as real, readable DOM', async (
     {
       name: 'LUMSIGHT',
       meta: '2026 / SOLE BUILDER / VITE, REACT, TS, SUPABASE',
-      figures: '405 REVIEWS / 127 SECTIONS / 711 ROWS',
+      figures: '800+ REVIEWS / 500+ Instructors / 700+ Courses',
       link: 'lumsight.me',
       href: 'https://lumsight.me',
     },
@@ -1160,7 +1160,7 @@ test('the work section carries its four projects as real, readable DOM', async (
       href: 'https://laveor.com',
     },
     {
-      name: 'INNOWI ISO PARTNER PORTAL',
+      name: 'INNOWI Partner Portal',
       meta: '2026 / INTERN, FULL BUILD / NEXT 15, POSTGRES, PANDADOC',
       figures: null,
       link: 'isoweb.innowi.com',
