@@ -883,7 +883,10 @@
 /* Stacked, the section is only as tall as its four projects. The four
    viewports above exist to give the ring room to turn, and there is no ring. */
 .work.work-stacked {
-  min-height: 0;
+  /* The six-viewport scroll budget is for the ring, which does not exist
+     here — but the section still has to hold at least one viewport, because
+     the rail tracks it as one of the three stations. */
+  min-height: 100svh;
   justify-content: flex-start;
 }
 
@@ -1354,7 +1357,12 @@
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 0.5rem;
   letter-spacing: 0.14em;
-  color: rgba(232, 228, 220, 0.45);
+  /* Paper on ink, not paper on whatever the screenshot happens to show.
+     Over the LUMSIGHT plane this measured 3.79:1 against the 4.5 AA floor;
+     the chip makes the ratio a property of the token pair instead. */
+  color: var(--paper-quiet);
+  background: var(--ink);
+  padding: 0.2em 0.45em;
   z-index: 1;
 }
 

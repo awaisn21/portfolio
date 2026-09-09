@@ -79,16 +79,31 @@ test('no horizontal scroll anywhere down the page', async ({ page }) => {
   for (let y = 0; y < height; y += 400) {
     await page.evaluate((to) => window.scrollTo(0, to), y);
     const worst = await page.evaluate(() => {
+      // An element clipped by an ancestor still reports its full, unclipped
+      // box, but it cannot make the page scroll. The stacked work cards fan
+      // well past the frame inside an overflow:hidden stage, so measuring
+      // their boxes would fail a page that does not actually scroll sideways.
+      const clipped = (el: Element) => {
+        for (let p = el.parentElement; p; p = p.parentElement) {
+          const o = getComputedStyle(p);
+          if (o.overflowX !== 'visible' || o.overflow === 'clip') return true;
+        }
+        return false;
+      };
       let right = 0;
       let left = 0;
       for (const el of document.querySelectorAll('body *')) {
         const box = el.getBoundingClientRect();
         if (box.width === 0 && box.height === 0) continue;
+        if (clipped(el)) continue;
         right = Math.max(right, box.right);
         left = Math.min(left, box.left);
       }
-      return { right, left };
+      return { right, left, scrollWidth: document.documentElement.scrollWidth };
     });
+    // The condition the boxes above are only a proxy for.
+    expect(worst.scrollWidth, `the page scrolls sideways at scrollY ${y}`)
+      .toBeLessThanOrEqual(width + 1);
     expect(worst.right, `element overflows the right edge at scrollY ${y}`).toBeLessThanOrEqual(width + 1);
     expect(worst.left, `element overflows the left edge at scrollY ${y}`).toBeGreaterThanOrEqual(-1);
   }
@@ -1253,7 +1268,12 @@ test('the work list is never hidden from assistive tech', async ({ page }) => {
 test('all three project links are reachable by keyboard and show focus', async ({ page }) => {
   await page.goto('/');
   const links = page.locator('section#work a[href]');
-  await expect(links).toHaveCount(3);
+  // Mobile repeats the centred project's link in the carousel controls, so the
+  // element count varies by viewport. Three distinct destinations is the claim.
+  const hrefs = new Set(
+    await links.evaluateAll((els) => els.map((el) => el.getAttribute('href'))),
+  );
+  expect(hrefs.size, `distinct project links: ${[...hrefs].join(', ')}`).toBe(3);
 
   for (const href of ['https://lumsight.me', 'https://isoweb.innowi.com', 'https://laveor.com']) {
     const link = page.locator(`section#work a[href="${href}"]`);
@@ -2410,8 +2430,12 @@ test('the address breaks rather than overflowing on a narrow frame', async ({ pa
   expect(fit.scroll, 'the page scrolls sideways at 320px').toBeLessThanOrEqual(
     fit.viewport + 1,
   );
-  // Two lines or three, never one long one running off the frame.
-  expect(fit.lines).toBeGreaterThan(1.4);
+  // The address now holds one line on a phone by choice. What matters is that
+  // it fits: the two assertions above are the real guard, and they are checked
+  // at 320px, narrower than any phone we target. This one only pins that the
+  // line box has not collapsed or grown a stray wrap.
+  expect(fit.lines).toBeGreaterThan(0.6);
+  expect(fit.lines).toBeLessThan(1.4);
 });
 
 test('the 404 is a real page on the same scene', async ({ page }) => {
