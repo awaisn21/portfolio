@@ -16,6 +16,15 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(ScrollTrigger);
+
+  // Mobile browsers resize the viewport every time the URL bar collapses or
+  // returns, which happens continuously while scrolling. Left alone that
+  // fires a ScrollTrigger refresh mid-scroll, every start position is
+  // recomputed against a viewport height that is still moving, and `once`
+  // triggers fire in a batch — so the copy is already in its final state by
+  // the time it is scrolled to and nothing appears to animate. Height-only
+  // resizes are ignored; a real orientation change still refreshes.
+  ScrollTrigger.config({ ignoreMobileResize: true });
 }
 
 /**

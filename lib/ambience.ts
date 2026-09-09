@@ -201,12 +201,47 @@ export function createAmbience(): Ambience {
   let arpTimer: number | undefined;
   let startedAt = 0;
 
+  /**
+   * iOS routes a bare AudioContext through the "ambient" session category,
+   * which the hardware Ring/Silent switch mutes outright — the context reports
+   * `running`, the graph is correct, and nothing is audible. Declaring
+   * `playback` opts out of that. Safari 16.4+; a no-op everywhere else.
+   */
+  function claimAudioSession(): void {
+    try {
+      const session = (
+        navigator as Navigator & { audioSession?: { type: string } }
+      ).audioSession;
+      if (session) session.type = "playback";
+    } catch {
+      /* Non-fatal: only the silent switch is affected. */
+    }
+  }
+
+  /**
+   * Older iOS keeps a context effectively muted until a buffer has actually
+   * been played from inside the unlocking gesture. One silent frame is enough.
+   */
+  function unlock(context: AudioContext): void {
+    try {
+      const buffer = context.createBuffer(1, 1, context.sampleRate);
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      source.start(0);
+    } catch {
+      /* Non-fatal. */
+    }
+  }
+
   function build(): Graph | null {
     const Ctor =
       window.AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
         .webkitAudioContext;
     if (!Ctor) return null;
+
+    claimAudioSession();
 
     const context = new Ctor();
 
@@ -455,7 +490,26 @@ export function createAmbience(): Ambience {
       if (!graph) graph = build();
       if (!graph) return;
 
-      if (graph.context.state === "suspended") await graph.context.resume();
+      // Both of these must be issued synchronously, inside the gesture that
+      // called start(). Awaiting anything first hands the tick back to the
+      // event loop and Safari stops treating this as user-activated.
+      const resuming =
+        graph.context.state === "suspended"
+          ? graph.context.resume()
+          : Promise.resolve();
+      unlock(graph.context);
+      await resuming;
+
+      // Safari can settle on "interrupted" (a call, another app taking the
+      // session). One more resume once the gesture has landed clears it.
+      if (graph.context.state !== "running") {
+        try {
+          await graph.context.resume();
+        } catch {
+          /* Nothing more to try; the toggle stays available. */
+        }
+      }
+
       playing = true;
 
       applyDepth(true);

@@ -32,6 +32,8 @@ export default function SmoothScroll({ children }: { children: ReactNode }) {
     const onScroll = () => ScrollTrigger.update();
     lenis.on("scroll", onScroll);
 
+    const onLoad = () => ScrollTrigger.refresh();
+
     // The ticker reports seconds; Lenis wants milliseconds.
     const tick = (time: number) => lenis.raf(time * 1000);
     gsap.ticker.add(tick);
@@ -40,7 +42,15 @@ export default function SmoothScroll({ children }: { children: ReactNode }) {
     // jump. The ticker is Lenis's clock now, so it has to run in real time.
     gsap.ticker.lagSmoothing(0);
 
+    // Triggers created during layout measured a page whose fonts and images
+    // had not landed yet. One refresh once everything has settled puts every
+    // start position where the reader will actually meet it.
+    const settle = window.setTimeout(() => ScrollTrigger.refresh(), 300);
+    window.addEventListener("load", onLoad);
+
     return () => {
+      window.clearTimeout(settle);
+      window.removeEventListener("load", onLoad);
       lenis.off("scroll", onScroll);
       gsap.ticker.remove(tick);
       gsap.ticker.lagSmoothing(LAG_THRESHOLD, LAG_ADJUSTED);

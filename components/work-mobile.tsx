@@ -2,8 +2,14 @@
 
 /**
  * Mobile work — stacked fan carousel with card-flip detail view.
- * Drag left/right to browse. Tap "Details" to flip the active card.
- * aria-hidden because WorkList (work-semantics) is always in the DOM.
+ *
+ * Drag left/right to browse; tap "Details" to flip the active card.
+ * aria-hidden because WorkList (work-semantics) is always in the DOM as the
+ * accessible layer.
+ *
+ * Performance note: z-index is a plain number derived from `current`, never a
+ * MotionValue. Animating it re-stacks every card on every frame, which is what
+ * made the fan stutter under a drag.
  */
 
 import { useCallback, useRef, useState } from "react";
@@ -20,9 +26,18 @@ import Image from "next/image";
 import { PROJECTS, planeSrc } from "@/components/work-list";
 
 const TOTAL = PROJECTS.length;
+const LAST = TOTAL - 1;
+
+/** Pixels of drag that advance the fan by one card. */
+const DRAG_SPAN = 240;
+/** Resistance past the first and last card. */
+const EDGE_PULL = 0.32;
+/** Soft settle — low stiffness, high damping, no visible bounce. */
+const SETTLE = { type: "spring", stiffness: 170, damping: 26, mass: 0.9 } as const;
+
 type Project = (typeof PROJECTS)[0];
 
-// ── Per-card component (hooks must live in a component, not a map callback) ──
+/* -------------------------------------------------------------------------- */
 
 interface CardProps {
   project: Project;
@@ -30,21 +45,28 @@ interface CardProps {
   progress: MotionValue<number>;
   isCurrent: boolean;
   isFlipped: boolean;
+  depth: number;
 }
 
-function WorkCard({ project, index, isCurrent, isFlipped, progress }: CardProps) {
+function WorkCard({
+  project,
+  index,
+  isCurrent,
+  isFlipped,
+  depth,
+  progress,
+}: CardProps) {
   const offset  = useTransform(progress, (p) => index - p);
-  const x       = useTransform(offset, (o) => o * 70);
-  const rotate  = useTransform(offset, (o) => o * 7);
-  const y       = useTransform(offset, (o) => Math.abs(o) * 14 + Math.abs(o) * Math.abs(o) * 3);
-  const scale   = useTransform(offset, (o) => Math.max(0.62, 1 - Math.abs(o) * 0.1));
-  const opacity = useTransform(offset, (o) => Math.max(0.18, 1 - Math.abs(o) * 0.38));
-  const zIndex  = useTransform(offset, (o) => Math.round(20 - Math.abs(o) * 4));
+  const x       = useTransform(offset, (o) => o * 66);
+  const rotate  = useTransform(offset, (o) => o * 5);
+  const y       = useTransform(offset, (o) => Math.abs(o) * 10 + o * o * 2.5);
+  const scale   = useTransform(offset, (o) => Math.max(0.68, 1 - Math.abs(o) * 0.085));
+  const opacity = useTransform(offset, (o) => Math.max(0.22, 1 - Math.abs(o) * 0.33));
 
   return (
     <motion.div
       className="wmc-card-wrap"
-      style={{ x, rotate, y, scale, opacity, zIndex }}
+      style={{ x, rotate, y, scale, opacity, zIndex: depth }}
       aria-hidden={!isCurrent}
     >
       <div className={`wmc-card${isCurrent && isFlipped ? " wmc-card--flipped" : ""}`}>
@@ -57,8 +79,9 @@ function WorkCard({ project, index, isCurrent, isFlipped, progress }: CardProps)
               alt=""
               fill
               sizes="78vw"
+              quality={72}
               style={{ objectFit: "cover", objectPosition: "center" }}
-              priority={index === 0}
+              priority={index < 2}
             />
             <span className="wmc-card-num">{String(index + 1).padStart(2, "0")}</span>
           </div>
@@ -96,16 +119,17 @@ function WorkCard({ project, index, isCurrent, isFlipped, progress }: CardProps)
   );
 }
 
-// ── Main component ──
+/* -------------------------------------------------------------------------- */
 
 export default function WorkMobile() {
-  const progress   = useMotionValue(0);
-  const [current,  setCurrent]  = useState(0);
-  const [flipped,  setFlipped]  = useState(false);
-  const dragOrigin = useRef(0);
+  const progress = useMotionValue(0);
+  const [current, setCurrent] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const origin = useRef(0);
 
+  // Only fires when the settled card actually changes, not every frame.
   useMotionValueEvent(progress, "change", (v) => {
-    const idx = Math.max(0, Math.min(TOTAL - 1, Math.round(v)));
+    const idx = Math.max(0, Math.min(LAST, Math.round(v)));
     if (idx !== current) {
       setCurrent(idx);
       setFlipped(false);
@@ -113,13 +137,16 @@ export default function WorkMobile() {
   });
 
   const onDragStart = useCallback(() => {
-    dragOrigin.current = progress.get();
+    origin.current = progress.get();
   }, [progress]);
 
   const onDrag = useCallback(
     (_: PointerEvent | MouseEvent | TouchEvent, info: PanInfo) => {
-      const next = dragOrigin.current - info.offset.x / 260;
-      progress.set(Math.max(0, Math.min(TOTAL - 1, next)));
+      let next = origin.current - info.offset.x / DRAG_SPAN;
+      // Rubber-band rather than a hard stop at either end.
+      if (next < 0) next *= EDGE_PULL;
+      else if (next > LAST) next = LAST + (next - LAST) * EDGE_PULL;
+      progress.set(next);
     },
     [progress],
   );
@@ -129,9 +156,9 @@ export default function WorkMobile() {
       const raw = progress.get();
       const vel = info.velocity.x;
       let target = Math.round(raw);
-      if (vel >  300) target = Math.max(0,        Math.floor(raw));
-      if (vel < -300) target = Math.min(TOTAL - 1, Math.ceil(raw));
-      animate(progress, target, { type: "spring", stiffness: 280, damping: 34 });
+      if (vel > 350) target = Math.floor(raw);
+      if (vel < -350) target = Math.ceil(raw);
+      animate(progress, Math.max(0, Math.min(LAST, target)), SETTLE);
     },
     [progress],
   );
@@ -139,7 +166,7 @@ export default function WorkMobile() {
   const goTo = useCallback(
     (idx: number) => {
       setFlipped(false);
-      animate(progress, idx, { type: "spring", stiffness: 280, damping: 34 });
+      animate(progress, idx, SETTLE);
     },
     [progress],
   );
@@ -147,7 +174,6 @@ export default function WorkMobile() {
   return (
     <div className="wmc-root" aria-hidden="true">
 
-      {/* Header */}
       <div className="wmc-header">
         <span className="wmc-label">Selected Work</span>
         <span className="wmc-count">
@@ -155,14 +181,15 @@ export default function WorkMobile() {
         </span>
       </div>
 
-      {/* Stacked fan stage */}
       <div className="wmc-stage">
-        {/* Drag surface — sits above cards so touch is captured reliably */}
+        {/* Drag surface. Elastic 0 so the surface itself never transforms —
+            one less animated element per frame. */}
         <motion.div
           className="wmc-drag"
           drag="x"
           dragConstraints={{ left: 0, right: 0 }}
-          dragElastic={0.04}
+          dragElastic={0}
+          dragMomentum={false}
           onDragStart={onDragStart}
           onDrag={onDrag}
           onDragEnd={onDragEnd}
@@ -173,13 +200,14 @@ export default function WorkMobile() {
             project={project}
             index={index}
             progress={progress}
+            depth={TOTAL - Math.abs(index - current)}
             isCurrent={index === current}
             isFlipped={index === current && flipped}
           />
         ))}
       </div>
 
-      {/* Flip control — outside stage so it clears the drag surface */}
+      {/* Outside the stage so it clears the drag surface. */}
       <div className="wmc-controls">
         <button
           className={`wmc-flip-btn${flipped ? " wmc-flip-btn--flipped" : ""}`}
@@ -206,7 +234,6 @@ export default function WorkMobile() {
         </button>
       </div>
 
-      {/* Dot navigation */}
       <div className="wmc-dots">
         {PROJECTS.map((p, i) => (
           <button
