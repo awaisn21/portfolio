@@ -124,8 +124,8 @@ export const profile: Profile = {
   oneLiner:
     "CS student at LUMS building web and mobile products, from a course-review platform to an ecommerce brand.",
   positioning: {
-    text: "I ship complete products end to end, not class assignments, across web, mobile, and client work.",
-    isDraft: true,
+    text: "I build and ship complete products, from idea to production.",
+    isDraft: false,
   },
   location: "Lahore, Pakistan",
   email: "awaisnadeem548@gmail.com",
