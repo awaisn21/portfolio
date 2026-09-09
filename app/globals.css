@@ -1231,43 +1231,80 @@
   color: var(--paper-faint);
 }
 
-/* Horizontal scroll track */
-.wmc-track {
+/* Stacked fan stage */
+.wmc-stage {
+  position: relative;
+  height: 420px;
   display: flex;
-  gap: 0.75rem;
-  overflow-x: scroll;
-  scroll-snap-type: x mandatory;
-  scroll-padding-left: 1.5rem;
-  padding: 0 1.5rem;
-  padding-right: calc(1.5rem + 8vw);
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
+  align-items: center;
+  justify-content: center;
 }
 
-.wmc-track::-webkit-scrollbar {
-  display: none;
+/* Drag capture surface — sits above cards */
+.wmc-drag {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.wmc-drag:active { cursor: grabbing; }
+
+/* Per-card motion wrapper */
+.wmc-card-wrap {
+  position: absolute;
+  width: 78vw;
+  max-width: 310px;
+  transform-origin: center bottom;
 }
 
-/* Individual card */
+/* 3D flip container */
 .wmc-card {
-  flex: 0 0 78vw;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
-  border: 1px solid var(--paper-rule);
+  width: 100%;
+  height: 390px;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 520ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.wmc-card--flipped { transform: rotateY(180deg); }
+
+/* Shared face styles */
+.wmc-card-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   overflow: hidden;
+  border: 1px solid var(--paper-rule);
+}
+
+.wmc-card-front {
   display: flex;
   flex-direction: column;
+  background: var(--ink);
+}
+
+.wmc-card-back {
+  transform: rotateY(180deg);
+  background: var(--ink);
+}
+
+.wmc-card-back-body {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.65rem;
 }
 
 /* Image area */
 .wmc-card-img {
   position: relative;
-  aspect-ratio: 3 / 2;
+  height: 195px;
   overflow: hidden;
   flex-shrink: 0;
 }
 
-/* Card index number — top right of image */
 .wmc-card-num {
   position: absolute;
   top: 0.8rem;
@@ -1279,7 +1316,6 @@
   z-index: 1;
 }
 
-/* Text body */
 .wmc-card-body {
   padding: 1rem 1.1rem 1.25rem;
   display: flex;
@@ -1296,7 +1332,7 @@
   line-height: 0.9;
   letter-spacing: -0.02em;
   color: var(--paper);
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.2rem;
   text-wrap: balance;
 }
 
@@ -1310,10 +1346,9 @@
 }
 
 .wmc-card-desc {
-  font-size: clamp(0.75rem, 3.2vw, 0.82rem);
-  line-height: 1.5;
+  font-size: clamp(0.78rem, 3.2vw, 0.85rem);
+  line-height: 1.55;
   color: var(--paper-quiet);
-  margin-top: 0.1rem;
 }
 
 .wmc-card-figures {
@@ -1325,10 +1360,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.wmc-card-foot {
-  margin-top: 0.55rem;
-}
-
 .wmc-card-link {
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 0.58rem;
@@ -1338,6 +1369,8 @@
   text-decoration: none;
   border-bottom: 1px solid var(--paper-rule);
   padding-bottom: 0.12em;
+  align-self: flex-start;
+  margin-top: 0.2rem;
 }
 
 .wmc-card-status {
@@ -1346,6 +1379,58 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--paper-faint);
+}
+
+/* Controls row */
+.wmc-controls {
+  display: flex;
+  justify-content: center;
+  padding: 1.15rem 0 0.4rem;
+}
+
+.wmc-flip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.52rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--paper-faint);
+  background: none;
+  border: 1px solid var(--paper-rule);
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+  transition: color 200ms, border-color 200ms;
+}
+.wmc-flip-btn:hover,
+.wmc-flip-btn--flipped {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Dot navigation */
+.wmc-dots {
+  display: flex;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.65rem 0 0;
+}
+
+.wmc-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--paper-rule);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: background 250ms, transform 250ms;
+  flex-shrink: 0;
+}
+.wmc-dot--active {
+  background: var(--accent);
+  transform: scale(1.35);
 }
 
 .work-stack {
@@ -1621,4 +1706,10 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .sound-hint { display: none; }
+  .beat { min-height: 52vh; }
+  .contact-email-host { display: inline !important; }
 }

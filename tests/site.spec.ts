@@ -192,7 +192,7 @@ test('the hero carries the name, the eyebrow and the one line', async ({ page })
 
   await expect(hero.locator('.hero-eyebrow')).toHaveText("HELLO, I'M");
   await expect(hero.locator('.hero-lead')).toHaveText(
-    'I ship complete products end to end, not class assignments.',
+    'I build and ship complete products, from idea to production.',
   );
 
   // The hero fills the viewport.
