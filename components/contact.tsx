@@ -37,8 +37,8 @@ const HANDLES: readonly Handle[] = [
   { service: "GitHub", handle: "awaisn21", href: "https://github.com/awaisn21" },
   {
     service: "LinkedIn",
-    handle: "awaisnadeem",
-    href: "https://linkedin.com/in/awaisnadeem",
+    handle: "awais-nadeem21",
+    href: "https://www.linkedin.com/in/awais-nadeem21",
   },
   { service: "X", handle: "Awais97302060", href: "https://x.com/Awais97302060" },
 ];

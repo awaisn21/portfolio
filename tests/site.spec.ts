@@ -2252,7 +2252,7 @@ test('the contact section carries its copy exactly', async ({ page }) => {
   await expect(handles).toHaveCount(3);
   const expected = [
     ['GitHub', 'awaisn21', 'https://github.com/awaisn21'],
-    ['LinkedIn', 'awaisnadeem', 'https://linkedin.com/in/awaisnadeem'],
+    ['LinkedIn', 'awais-nadeem21', 'https://www.linkedin.com/in/awais-nadeem21'],
     ['X', 'Awais97302060', 'https://x.com/Awais97302060'],
   ];
   for (const [index, [service, handle, href]] of expected.entries()) {

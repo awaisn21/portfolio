@@ -136,8 +136,8 @@ export const profile: Profile = {
       label: "GitHub",
     },
     {
-      handle: "awaisnadeem",
-      url: "https://www.linkedin.com/in/awaisnadeem",
+      handle: "awais-nadeem21",
+      url: "https://www.linkedin.com/in/awais-nadeem21",
       label: "LinkedIn",
     },
     {
