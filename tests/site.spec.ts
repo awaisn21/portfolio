@@ -2251,9 +2251,9 @@ test('the contact section carries its copy exactly', async ({ page }) => {
   const handles = contact.locator('.contact-handle');
   await expect(handles).toHaveCount(3);
   const expected = [
-    ['GitHub', 'awaisn21', 'https://github.com/awaisn21'],
     ['LinkedIn', 'awais-nadeem21', 'https://www.linkedin.com/in/awais-nadeem21'],
     ['X', 'Awais97302060', 'https://x.com/Awais97302060'],
+    ['GitHub', 'awaisn21', 'https://github.com/awaisn21'],
   ];
   for (const [index, [service, handle, href]] of expected.entries()) {
     const row = handles.nth(index);

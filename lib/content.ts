@@ -131,11 +131,6 @@ export const profile: Profile = {
   email: "awaisnadeem548@gmail.com",
   socials: [
     {
-      handle: "awaisn21",
-      url: "https://github.com/awaisn21",
-      label: "GitHub",
-    },
-    {
       handle: "awais-nadeem21",
       url: "https://www.linkedin.com/in/awais-nadeem21",
       label: "LinkedIn",
@@ -144,6 +139,11 @@ export const profile: Profile = {
       handle: "Awais97302060",
       url: "https://x.com/Awais97302060",
       label: "X",
+    },
+    {
+      handle: "awaisn21",
+      url: "https://github.com/awaisn21",
+      label: "GitHub",
     },
   ],
   resumeUrl: null,
