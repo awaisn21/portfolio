@@ -1214,7 +1214,7 @@ test('the work section carries its four projects as real, readable DOM', async (
     },
     {
       name: 'ORYNTO',
-      meta: '2026 / FOUNDER / NEXT 14, POSTGRES, GROQ LLAMA 3.3',
+      meta: '2026 / FOUNDER / NEXT 16, POSTGRES, GROQ LLAMA 3.3',
       figures: '2 ECOSYSTEMS INTEGRATED',
       link: 'IN BUILD',
       href: null,
