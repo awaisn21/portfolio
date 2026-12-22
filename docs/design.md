@@ -210,6 +210,15 @@ Rules:
 
 ---
 
+## Mars
+
+The planet behind the dust in the hero: `components/hero-mars.tsx`. The surface
+is Ridgeline's landing globe, repainted in ink, amber and paper. It is drawn
+before the point field and shares nothing with it. It rises with the scroll,
+fades out before About, and stands still under reduced motion.
+
+---
+
 ## The practical light
 
 A narrow slit of light through a gap in a dark room, at 78% of the frame's

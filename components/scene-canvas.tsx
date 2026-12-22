@@ -23,6 +23,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import CameraRig from "@/components/camera-rig";
 // import HeroLamp from "@/components/hero-lamp";
+import HeroMars from "@/components/hero-mars";
 import PointField from "@/components/point-field";
 import WorkRing from "@/components/work-ring";
 
@@ -180,6 +181,14 @@ export default function SceneCanvas({ lost = false }: { lost?: boolean }) {
             project planes. It is mounted before the field so the field reads
             its position on the same frame it is written. */}
         {/* <HeroLamp /> */}
+        {lost ? null : (
+          <HeroMars
+            columns={grid.columns}
+            rows={grid.rows}
+            compact={compact}
+            reduced={reduced}
+          />
+        )}
         <PointField
           columns={grid.columns}
           rows={grid.rows}
