@@ -88,7 +88,7 @@ export const PROJECTS: readonly Project[] = [
   {
     slug: "orynto",
     name: "ORYNTO",
-    meta: "2026 / FOUNDER / NEXT 14, POSTGRES, GROQ LLAMA 3.3",
+    meta: "2026 / FOUNDER / NEXT 16, POSTGRES, GROQ LLAMA 3.3",
     description:
       "An AI inbox agent that syncs your mail, classifies it, catches deadlines, and hands you one daily briefing instead of a backlog.",
     figures: "2 ECOSYSTEMS INTEGRATED",
@@ -96,7 +96,7 @@ export const PROJECTS: readonly Project[] = [
     role: "Founder",
     problem: "Email is a backlog. No existing tool reads it for you and surfaces only what actually matters.",
     built: "OAuth sync for Gmail and Outlook, a Llama 3.3 classification pipeline via Groq, and a structured daily briefing output. The core work is prompt engineering for consistent JSON at inbox scale without fine-tuning.",
-    stack: ["Next.js 14", "PostgreSQL", "Groq", "Llama 3.3"],
+    stack: ["Next.js 16", "PostgreSQL", "Groq", "Llama 3.3"],
   },
 ];
 

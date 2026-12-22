@@ -199,7 +199,7 @@ export const projects: readonly Project[] = [
       "An email productivity tool built on AI-assisted triage and organization, formerly called Inbox Detox.",
     role: "Sole builder.",
     stack:
-      "Next.js 14 (App Router), TypeScript, Prisma/PostgreSQL (Neon), NextAuth v5, BullMQ/Redis (Upstash), Pusher, Stripe, Groq Llama 3.3 70B, shadcn/ui, Tailwind, Zustand, React Query, Recharts; deployed on Vercel.",
+      "Next.js 16 (App Router), TypeScript, Prisma/PostgreSQL (Neon), NextAuth v5, BullMQ/Redis (Upstash), Pusher, Stripe, Groq Llama 3.3 70B, shadcn/ui, Tailwind, Zustand, React Query, Recharts; deployed on Vercel.",
     outcome:
       "Gmail and Microsoft Graph integrations built.",
     link: missing("Orynto link"),
