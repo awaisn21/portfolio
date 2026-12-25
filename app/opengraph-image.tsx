@@ -36,6 +36,20 @@ export default function Image() {
           padding: "80px",
         }}
       >
+        {/* Same mark as app/icon.svg. Literal hex for the same reason as there. */}
+        <svg
+          width="260"
+          height="260"
+          viewBox="0 0 32 32"
+          style={{ position: "absolute", top: 185, right: 80 }}
+        >
+          <rect width="32" height="32" fill="#4B66E0" />
+          <path
+            d="M4.6 26 11.2 6H14.4L22.6 19.6V6H26.8V26H23.4L13 12.4 8.9 26Z"
+            fill="#FFFFFF"
+          />
+        </svg>
+
         {/* Eyebrow — matches hero-eyebrow */}
         <p
           style={{

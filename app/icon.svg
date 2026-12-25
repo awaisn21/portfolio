@@ -1,15 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- Ink ground -->
-  <rect width="32" height="32" fill="#0B0B0B"/>
-  <!-- Paper initials. Georgia is the web-safe serif closest to Playfair Display. -->
-  <text
-    x="16"
-    y="22"
-    font-family="Georgia, 'Times New Roman', serif"
-    font-size="15"
-    font-weight="400"
-    fill="#E8E4DC"
-    text-anchor="middle"
-    letter-spacing="-0.5"
-  >AN</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="0" fill="#4B66E0"/><path d="M4.6 26 11.2 6H14.4L22.6 19.6V6H26.8V26H23.4L13 12.4 8.9 26Z" fill="#FFFFFF"/></svg>
