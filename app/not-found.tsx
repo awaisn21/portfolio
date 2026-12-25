@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Grain from "@/components/grain";
 import Rail from "@/components/rail";
-import SceneCanvas from "@/components/scene-canvas";
+import SceneCanvas from "@/components/scene-canvas-lazy";
 import SoundToggle from "@/components/sound-toggle";
 
 /**

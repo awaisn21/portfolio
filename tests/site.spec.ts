@@ -1889,7 +1889,7 @@ test('no font size is a fixed pixel value in the stylesheet', async ({ page }) =
  * then correct against where it actually landed.
  */
 async function settleTo(page: Page, target: number): Promise<number> {
-  for (let round = 0; round < 5; round += 1) {
+  for (let round = 0; round < 8; round += 1) {
     const step = round === 0 ? 600 : 90;
     for (let i = 0; i < 400; i += 1) {
       const y = await page.evaluate(() => window.scrollY);
@@ -1897,12 +1897,38 @@ async function settleTo(page: Page, target: number): Promise<number> {
       await page.mouse.wheel(0, Math.sign(target - y) * Math.min(step, Math.abs(target - y)));
       await page.waitForTimeout(4);
     }
-    await page.waitForTimeout(round === 0 ? 700 : 350);
+    // Wait for the scroll to actually stop, not for a number of milliseconds.
+    // A fixed wait is a race that a machine running three workers loses, and
+    // it lost it by 5px on one run, which is the whole reason this is a
+    // quiescence check now.
+    const y = await quiesce(page);
     // Well inside half a step, which is 450px on a 900px frame.
-    if (Math.abs(target - (await page.evaluate(() => window.scrollY))) <= 100) break;
+    if (Math.abs(target - y) <= 100) break;
   }
-  await page.waitForTimeout(1_500);
-  return page.evaluate(() => window.scrollY);
+  return quiesce(page);
+}
+
+/**
+ * The scroll position once Lenis has stopped moving it.
+ *
+ * Returns as soon as the position has held for several consecutive reads,
+ * rather than after a fixed wait, and gives up after a bounded number of
+ * polls so a stuck page fails the assertion instead of hanging the test.
+ */
+async function quiesce(page: Page): Promise<number> {
+  let last = Number.NaN;
+  let stable = 0;
+  let y = await page.evaluate(() => window.scrollY);
+  for (let i = 0; i < 160 && stable < 6; i += 1) {
+    await page.waitForTimeout(50);
+    y = await page.evaluate(() => window.scrollY);
+    if (Math.abs(y - last) < 0.5) stable += 1;
+    else {
+      stable = 0;
+      last = y;
+    }
+  }
+  return y;
 }
 
 async function worstContrast(page: Page): Promise<{ label: string; ratio: number }[]> {

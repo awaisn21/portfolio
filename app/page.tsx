@@ -3,7 +3,7 @@ import Contact from "@/components/contact";
 import Grain from "@/components/grain";
 import Hero from "@/components/hero";
 import Rail from "@/components/rail";
-import SceneCanvas from "@/components/scene-canvas";
+import SceneCanvas from "@/components/scene-canvas-lazy";
 import SmoothScroll from "@/components/smooth-scroll";
 import SoundToggle from "@/components/sound-toggle";
 import Work from "@/components/work";
