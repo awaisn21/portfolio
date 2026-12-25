@@ -2461,3 +2461,64 @@ test('the 404 is a real page on the same scene', async ({ page }) => {
 
   expect(errors, `console errors on the 404:\n${errors.join('\n')}`).toHaveLength(0);
 });
+
+/* -------------------------------------------------------------------------- */
+/* The work CTA                                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The one exit from the work section.
+ *
+ * It lives inside `section.work`, which captures the pointer to drive the
+ * ring. A capture on an ancestor retargets pointerup, so the browser resolves
+ * the click to the section and the button never sees one. That is a silent
+ * failure: the control looks fine and does nothing. This asserts the click
+ * lands, and that the chip is legible rather than a hairline on a moving
+ * field.
+ */
+test('the work CTA is legible and its click opens the modal', async ({ page }) => {
+  const viewport = page.viewportSize()!;
+  test.skip(viewport.width < 768, 'under 768px there is no ring and no CTA');
+
+  await page.goto('/');
+
+  // Into the work section, far enough that the CTA has mounted.
+  for (let i = 0; i < 600; i += 1) {
+    const there = await page.evaluate(
+      () => document.getElementById('work')!.getBoundingClientRect().top <= 0,
+    );
+    if (there) break;
+    await page.mouse.wheel(0, 320);
+    await page.waitForTimeout(6);
+  }
+
+  const cta = page.locator('.work-cta');
+  await expect(cta).toBeVisible({ timeout: 10_000 });
+
+  // Legibility, read once the entry animation has settled: `work-cta-in` holds
+  // the chip at 0 until it plays, so a single read right after mount measures
+  // the animation rather than the design.
+  await expect
+    .poll(
+      () => cta.evaluate((el) => Number(getComputedStyle(el).opacity)),
+      { timeout: 5_000, message: 'the CTA settles at full strength' },
+    )
+    .toBe(1);
+
+  const paint = await cta.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { background: cs.backgroundColor, borderColor: cs.borderTopColor };
+  });
+  expect(
+    paint.background,
+    'the CTA carries its own ground rather than sitting on the scene',
+  ).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+
+  // The actual bug: the click has to reach the button, not the section.
+  await cta.click();
+  await expect(page.locator('.wm-backdrop[role="dialog"]')).toBeVisible();
+
+  // And it closes again, so the section is not left unusable.
+  await page.locator('.wm-close').click();
+  await expect(page.locator('.wm-backdrop')).toHaveCount(0);
+});

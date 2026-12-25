@@ -9,10 +9,9 @@ import type { NextConfig } from "next";
  * The two that do real work here are `frame-ancestors`/X-Frame-Options, which
  * stop the site being framed and passed off as someone else's, and nosniff.
  *
- * The CSP is deliberately Report-Only to begin with: it logs violations to the
- * browser console and blocks nothing. Load the site, confirm the console is
- * clean, then rename the header to `Content-Security-Policy` to enforce it. A
- * CSP that silently breaks the page is worse than no CSP.
+ * The CSP is enforced. It shipped as Report-Only first, and was promoted once
+ * the console came back clean on a real load. If a future change needs a new
+ * origin, add it here rather than widening a directive to a wildcard.
  *
  * Fonts are self-hosted by `next/font/google` at build time, so no external
  * font or stylesheet origin needs allowing. `unsafe-inline` on script-src is

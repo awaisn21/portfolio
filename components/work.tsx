@@ -122,6 +122,14 @@ export default function Work() {
 
     const down = (event: PointerEvent) => {
       if (event.button !== 0) return;
+      // The section captures the pointer to drive the ring, and a capture on
+      // an ancestor retargets pointerup, so the browser resolves the click to
+      // the section and a control inside it never sees one. Leave real
+      // controls alone: the CTA and the project links are inside this section.
+      const target = event.target as Element | null;
+      if (target?.closest("button, a, input, select, textarea, [role='button']")) {
+        return;
+      }
       pointerId = event.pointerId;
       startX = event.clientX;
       lastX = event.clientX;

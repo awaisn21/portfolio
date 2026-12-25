@@ -1051,27 +1051,38 @@
   display: flex;
   align-items: center;
   gap: 0.5em;
-  padding: 0.6em 1em;
-  background: transparent;
-  border: 1px solid var(--paper-rule);
+  padding: 0.75em 1.1em;
+  /* The field behind this moves, so a transparent chip reads as part of the
+     scene rather than as the one control in the section. A solid ground at
+     full opacity is what makes it a button. */
+  background: var(--ink);
+  border: 1px solid var(--paper-quiet);
   color: var(--paper);
   font-family: var(--font-mono);
-  font-size: clamp(0.65rem, 1.1vw, 0.75rem);
+  font-size: clamp(0.7rem, 1.1vw, 0.8rem);
   letter-spacing: 0.08em;
   cursor: none;
-  transition: border-color 0.2s ease, opacity 0.2s ease;
-  opacity: 0.7;
+  transition: border-color 0.2s ease, background-color 0.2s ease,
+    color 0.2s ease;
+  opacity: 1;
   animation: work-cta-in 0.3s ease both;
 }
 
 @keyframes work-cta-in {
   from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 0.7; transform: translateY(0); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
+/* Inverts on hover: the clearest signal the palette allows. */
 .work-cta:hover {
-  border-color: var(--paper-quiet);
-  opacity: 1;
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--ink);
+}
+
+.work-cta:focus-visible {
+  outline: var(--focus-width) solid var(--paper);
+  outline-offset: var(--focus-offset);
 }
 
 .work-cta-arrow {
