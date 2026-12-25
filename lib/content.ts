@@ -192,17 +192,17 @@ export const projects: readonly Project[] = [
     image: null,
   },
   {
-    slug: "orynto",
-    name: "Orynto",
+    slug: "orinto",
+    name: "Orinto",
     status: "in progress",
     description:
-      "An email productivity tool built on AI-assisted triage and organization, formerly called Inbox Detox.",
+      "An email productivity tool built on AI-assisted triage and organization.",
     role: "Sole builder.",
     stack:
       "Next.js 16 (App Router), TypeScript, Prisma/PostgreSQL (Neon), NextAuth v5, BullMQ/Redis (Upstash), Pusher, Stripe, Groq Llama 3.3 70B, shadcn/ui, Tailwind, Zustand, React Query, Recharts; deployed on Vercel.",
     outcome:
       "Gmail and Microsoft Graph integrations built.",
-    link: missing("Orynto link"),
+    link: missing("Orinto link"),
     image: null,
   },
 ];
@@ -213,5 +213,5 @@ export const about: About = {
     isDraft: true,
   },
   currentlyWorkingOn:
-    "Orynto (pre-launch).",
+    "Orinto (pre-launch).",
 };

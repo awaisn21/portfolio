@@ -45,7 +45,7 @@ const BEATS: readonly Beat[] = [
     code: "00:47:55:00",
     name: "NOW",
     display: "Now I'm building the next one.",
-    body: "Orynto is an AI email agent that clears your inbox without you. I'm also running an ecommerce brand and sharpening my foundations in algorithms and ML.",
+    body: "Orinto is an AI email agent that clears your inbox without you. I'm also running an ecommerce brand and sharpening my foundations in algorithms and ML.",
   },
 ];
 

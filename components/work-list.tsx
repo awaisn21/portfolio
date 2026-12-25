@@ -25,7 +25,7 @@ export interface Project {
   readonly description: string;
   /** The numbers, in tabular figures. */
   readonly figures?: string;
-  /** Orynto is not shipped, so it carries a status rather than a link. */
+  /** Orinto is not shipped, so it carries a status rather than a link. */
   readonly href?: string;
   readonly linkLabel: string;
   /** Modal: what Awais specifically did on this project. */
@@ -86,8 +86,8 @@ export const PROJECTS: readonly Project[] = [
     stack: ["Next.js 15", "PostgreSQL", "PandaDoc", "NextAuth"],
   },
   {
-    slug: "orynto",
-    name: "ORYNTO",
+    slug: "orinto",
+    name: "ORINTO",
     meta: "2026 / FOUNDER / NEXT 16, POSTGRES, GROQ LLAMA 3.3",
     description:
       "An AI inbox agent that syncs your mail, classifies it, catches deadlines, and hands you one daily briefing instead of a backlog.",

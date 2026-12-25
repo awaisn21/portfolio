@@ -17,7 +17,7 @@
 [T3] Missing URLs and images are typed Missing/null values rather than "[[TODO: …]]" strings in the field itself — a TODO marker inside an href or src renders broken and logs a console error, which the quality floor forbids; the marker is carried on Missing.todo instead.
 [T3] Stripped the "[DRAFT]" prefix from the positioning line and bio into an isDraft flag — the marker is an editorial note, not copy, and would otherwise render literally on the page.
 [T3] Innowi's link is a distinct "private" kind rather than missing — "Not public — internal client portal" is a stated fact in docs/content.md, not a gap, and T6 should say so rather than show a TODO.
-[T3] Split "Orynto (in progress)" into name plus a status field — the parenthetical is a status, not part of the project's name.
+[T3] Split "Orinto (in progress)" into name plus a status field — the parenthetical is a status, not part of the project's name.
 [T3] Kept stack as one verbatim string rather than splitting it into an array — entries contain commas inside parentheses ("Supabase (Auth, Storage, Row-Level Security)"), so splitting would invent structure the source does not have.
 [T3] Left app/page.tsx and the scaffolding gallery untouched — docs/design.md assigns their replacement to T5/T6, and rewiring them now would exceed one task's scope and change a rendered page the gate cannot check.
 [T4] Kept lib/motion.ts on main after two failed verifies rather than discarding it — the gate fails at `npx playwright install`, before any test runs, so no TypeScript file can be the cause; T2's discard was an hour spent for nothing and T3 already set this precedent.
@@ -141,7 +141,7 @@
 [P4] The letterbox cleanup calls `clearProps` rather than only killing the tween. `reduced` is false on the first client render and flips after hydration, so the tween had already written an inline height, and killing a tween does not take back what it wrote — reduced motion was left with a permanent 6vh crop.
 [P4] While the section holds focus, the scroll no longer re-centres the ring. Measured: after a drag, a scroll still settling underneath a keyboard reader took away the card they had just focused.
 [P4] The palette test now hides the grain and measures the scene alone, and the grain is checked separately by reading its own pixels and asserting every one is equal across r, g and b. One test measuring two things had drifted to sitting on its own tolerance; two tests each measuring one thing are stable and cover strictly more.
-[P4] `docs/content.md` was updated rather than contradicted. The brief supplied live URLs for LUMSight, Innowi and Laveor, which that file recorded as missing, internal, and a vercel.app subdomain; years for all four projects; and rewritten Laveor and Orynto descriptions. The owner is the source of truth, so the newer facts were transcribed there with an update log, and the site reads the same copy.
+[P4] `docs/content.md` was updated rather than contradicted. The brief supplied live URLs for LUMSight, Innowi and Laveor, which that file recorded as missing, internal, and a vercel.app subdomain; years for all four projects; and rewritten Laveor and Orinto descriptions. The owner is the source of truth, so the newer facts were transcribed there with an update log, and the site reads the same copy.
 
 ## Phase 4.5 — drag feel, colour in the planes, audio
 

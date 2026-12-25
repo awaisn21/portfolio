@@ -848,7 +848,7 @@ test('every card position holds, and none of them overlaps the copy', async ({ p
       };
     });
 
-  const names = ['LUMSIGHT', 'LAVEOR', 'INNOWI', 'ORYNTO'];
+  const names = ['LUMSIGHT', 'LAVEOR', 'INNOWI', 'ORINTO'];
   // The centre of each of the four card steps, then the hold, then the exit.
   const stops: { at: number; expect: string | null }[] = [
     { at: 1 / 12, expect: names[0] },
@@ -1213,7 +1213,7 @@ test('the work section carries its four projects as real, readable DOM', async (
       href: 'https://isoweb.innowi.com',
     },
     {
-      name: 'ORYNTO',
+      name: 'ORINTO',
       meta: '2026 / FOUNDER / NEXT 16, POSTGRES, GROQ LLAMA 3.3',
       figures: '2 ECOSYSTEMS INTEGRATED',
       link: 'IN BUILD',
@@ -1234,7 +1234,7 @@ test('the work section carries its four projects as real, readable DOM', async (
       await expect(item.locator('a')).toHaveAttribute('href', project.href);
       expect(await item.locator('a').textContent()).toBe(project.link);
     } else {
-      // Orynto is not shipped, so it carries a status rather than a link.
+      // Orinto is not shipped, so it carries a status rather than a link.
       await expect(item.locator('a')).toHaveCount(0);
       expect(await item.locator('.work-status').textContent()).toBe(project.link);
     }

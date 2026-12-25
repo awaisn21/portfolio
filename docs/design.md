@@ -549,7 +549,7 @@ browser's own gestures, and simpler is correct there.
 
 The meshes are visual only. `components/work-list.tsx` is a real `<ul>` of four
 `<li>`, each with a heading, the metadata, the description and a real `<a>` to
-the live URL — Orynto is not shipped, so it carries a status rather than a
+the live URL — Orinto is not shipped, so it carries a status rather than a
 link. On desktop the list is clipped to a pixel; it is never `display: none`
 and never `visibility: hidden`, because the accessibility tree is the one thing
 it exists for. A link taking focus un-clips it and brings the link on screen,
